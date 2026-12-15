@@ -311,7 +311,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i>Играть</button>
     </form>
-    <small id="version" data-build="1-b587dc342085e612">Версия 1.0.1</small>
+    <small id="version" data-build="2-e1cd8f6ffa53a4ec">Версия 1.0.2</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -356,6 +356,19 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   const GRAVITY = 1120;
   const JUMP_SPEED = 490; // 0.875 s in the air, about 54 px at the apex.
   const REPEAT_JUMP_TIME = 2 * JUMP_SPEED / GRAVITY + 0.1;
+  const PILE_SPACING = 16; // Centres of overlapping 23px sprites in one obstacle.
+
+  function pileCount(state, last) {
+    // Always give the player a break between groups.
+    if (state.level < 3 || (last && last.count > 1)) return 1;
+    const roll = state.rng();
+    if (state.level >= 6 && roll < 0.10) return 3;
+    return roll < (state.level >= 6 ? 0.35 : 0.25) ? 2 : 1;
+  }
+
+  function extraRadius(count = 1) {
+    return (count - 1) * PILE_SPACING / 2;
+  }
 
   function create(width, rng = Math.random) {
     const state = {
@@ -383,9 +396,12 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     while (!items.length || items[items.length - 1].x < state.width + 24) {
       const treat = state.poopsUntilTreat === 0;
       const last = items[items.length - 1];
-      const x = last
-        ? last.x + minGap(state, last, treat) + state.rng() * 62
+      const count = treat ? 1 : pileCount(state, last);
+      // Measure from edge to edge, then add a little runway before groups.
+      const approach = last
+        ? last.x + extraRadius(last.count) + minGap(state, last, treat) + state.rng() * 62
         : state.x + 215;
+      const x = approach + extraRadius(count) + (count > 1 ? 32 : 0);
       if (treat) {
         // Introduce both objects early. Missing every jump costs more HP
         // than the treats can restore, even with the most generous roll.
@@ -394,7 +410,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       } else {
         state.poopsUntilTreat--;
       }
-      items.push({ type: treat ? 'treat' : 'poop', x, hit: false });
+      items.push({ type: treat ? 'treat' : 'poop', count, x, hit: false });
     }
   }
 
@@ -418,7 +434,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     events.push(item.type);
     if (item.type === 'poop') {
       state.score = Math.max(0, state.score - 5);
-      if (--state.hp <= 0) {
+      state.hp = Math.max(0, state.hp - (item.count || 1));
+      if (state.hp === 0) {
         state.status = 'over';
         events.push('over');
       }
@@ -459,11 +476,11 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       const treat = item.type === 'treat';
       // Only test the paws, leaving the ears, muzzle and tail clear.
       if (!item.hit && state.y < (treat ? 17 : 11)
-          && Math.abs(state.x - item.x) < (treat ? 22 : 18)) {
+          && Math.abs(state.x - item.x) < (treat ? 22 : 18 + extraRadius(item.count))) {
         contact(state, item, events);
       }
     }
-    while (state.items.length && state.items[0].x < -24) state.items.shift();
+    while (state.items.length && state.items[0].x + extraRadius(state.items[0].count) < -24) state.items.shift();
     fillTrack(state);
   }
 
@@ -518,7 +535,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     return { rows, place: rows.indexOf(current) + 1 };
   }
 
-  const api = { create, resize, jump, step, resume, isSpecial, rank };
+  const api = { create, resize, jump, step, resume, isSpecial, rank, PILE_SPACING };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KorgiGame = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -1789,18 +1806,21 @@ const Scene = (function () {
     const intro=mode==='hello'||mode==='lick';
     bg.draw(paint,s.distance*k,t);
     for (const item of s.items) {
-      const u=item.x*k, treat=item.type==='treat';
-      if(u>w+20 || (item.hit&&(treat||sleeping)))continue;
-      shadow(u,floor,24*k,4*k);
+      const u=item.x*k, treat=item.type==='treat', count=item.count||1;
+      const step=KorgiGame.PILE_SPACING*k, span=(count-1)*step;
+      if(u-span/2>w+20*k || (item.hit&&(treat||sleeping)))continue;
+      shadow(u,floor,24*k+span,4*k);
       if(!item.hit) {
         const dy=treat ? k*(3+1.5*Math.sin(t*6)) : 0;
         const icon=icons[item.type];
-        stamp(icon,u-icon.width*k*.5,floor-icon.height*k-dy,k);
+        for(let i=0;i<count;i++) {
+          stamp(icon,u-span/2+i*step-icon.width*k*.5,floor-icon.height*k-dy,k);
+        }
         if(treat) {
           star(u+11*k,floor-dy-21*k,3,true);star(u-12*k,floor-dy-9*k,2,false);
         }
       } else {
-        rect('#7e3f24',u-10*k,floor-3*k,20*k,3*k);
+        rect('#7e3f24',u-span/2-10*k,floor-3*k,20*k+span,3*k);
       }
     }
     if(intro && time>.15) {
