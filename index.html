@@ -235,6 +235,57 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
 #reward { margin: 1em auto 0; max-width: 11em; color: var(--warm) }
 #reward .stat { margin: .5em auto }
 #reward b { color: #388328; margin-left: auto }
+.flight #reward { margin-top: .55em }
+#flight-tip {
+  margin: 0 -1em .72em;
+  line-height: 1.3;
+  color: #245386;
+  font-size: .9em;
+}
+.flight h1 { color: #245386 }
+#flight-hero { display: none }
+.flight #flight-hero {
+  display: block;
+  position: absolute;
+  left: 50%;
+  bottom: 100%;
+  transform: translate(-50%, .32em);
+  height: min(5.5em, calc(15 * var(--vh)));
+  width: auto;
+  pointer-events: none;
+}
+@media (orientation: portrait) {
+  #shade.flight { padding-top: max(var(--top), calc(15 * var(--vh))) }
+}
+@media (orientation: landscape) {
+  #shade.flight { padding-left: 32vw; padding-right: calc(var(--size) + var(--right) + 10px) }
+  .flight #flight-hero {
+    left: -16vw;
+    bottom: 50%;
+    transform: translate(-50%, 50%);
+    width: 26vw;
+    height: auto;
+  }
+}
+@media (min-aspect-ratio: 1/1) and (max-aspect-ratio: 3/2) and (max-height: 525px) {
+  #shade.flight { padding-left: 24vw }
+  .flight #flight-hero { left: -12vw; width: 20vw }
+}
+/* Keep the sky clear above the pilot, even on a short landscape screen. */
+@media (min-aspect-ratio: 7/10) {
+  #hud.pilot {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: auto auto;
+    align-items: center;
+    column-gap: .75em;
+  }
+  #hud.pilot #score { padding: 0; font-size: 1.2em }
+  #hud.pilot .track { width: min(7em, 30vw) }
+}
+@media (min-aspect-ratio: 7/10) and (max-width: 375px) {
+  #hud.pilot { font-size: 4.5vw }
+}
 #stars { display: flex; justify-content: center; margin: 0 auto .5em; gap: .25em }
 #stars i { height: 2.05em; width: 2.05em }
 #stars i:nth-child(2) { transform: translateY(-.3em) scale(1.16) }
@@ -297,6 +348,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
 @media (orientation: landscape) and (max-height: 525px) {
   #shade { padding: 8px 0 }
   #shade.results { padding-left: 28vw; padding-right: var(--right) }
+  .flight #panel { padding-block: .8em; font-size: min(calc(5.3 * var(--vh)), 20px) }
+  .flight #action { margin-top: .5em; min-height: 40px }
 }
 </style>
 </head>
@@ -311,7 +364,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i>Играть</button>
     </form>
-    <small id="version" data-build="2-e1cd8f6ffa53a4ec">Версия 1.0.2</small>
+    <small id="version" data-build="3-bfc34ac180f153e2">Версия 1.0.3</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -322,9 +375,11 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     <button id="pause" aria-label="Пауза" class="pixel wood corner" hidden><i data-icon="pause"></i></button>
     <section role="dialog" aria-modal="true" aria-labelledby="heading" id="shade" hidden>
       <div id="panel" class="pixel">
+        <canvas id="flight-hero" width="84" height="48" aria-hidden="true"></canvas>
         <div id="stars" hidden></div>
         <h1 id="heading"></h1>
         <div id="reward" hidden>
+          <div id="flight-tip" hidden></div>
           <div class="stat"><i data-icon="bowl"></i>Сытость <b>+1</b></div>
           <div class="stat"><i data-icon="heart"></i>Здоровье <b>+1</b></div>
         </div>
@@ -354,9 +409,12 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   const ACCELERATION = 5.5;
   const PX_PER_METRE = 40;
   const GRAVITY = 1120;
-  const JUMP_SPEED = 490; // 0.875 s in the air, about 54 px at the apex.
+  const JUMP_SPEED = 490; // 0.875 s in the air, about 107 px at the apex.
   const REPEAT_JUMP_TIME = 2 * JUMP_SPEED / GRAVITY + 0.1;
   const PILE_SPACING = 16; // Centres of overlapping 23px sprites in one obstacle.
+  const FLIGHT_LEVEL = 10;
+  const FLIGHT_HEIGHT = 68;
+  const SWITCH_TIME = 0.20;
 
   function pileCount(state, last) {
     // Always give the player a break between groups.
@@ -374,6 +432,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     const state = {
       status: 'running',
       x: 0, y: 0, vy: 0, speed: START_SPEED, maxSpeed: FIRST_LEVEL_LIMIT, distance: 0,
+      lane: 0, flightIntro: null,
       hp: 3, max: 3, food: 0, level: 1, score: 0,
       items: [], rng, poopsUntilTreat: 1, treatsPlaced: 0
     };
@@ -382,6 +441,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   }
 
   function minGap(state, last, treat) {
+    // Leave time to recognise a bird or a parachute and switch lanes.
+    if (state.level >= FLIGHT_LEVEL) return Math.max(166, state.maxSpeed * 0.84);
     // Allow time to land and tap again between consecutive obstacles.
     // Use speed at the first one, since wide screens generate the trail ahead.
     if (treat || last.type === 'treat') return 166;
@@ -389,6 +450,30 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     const arrival = Math.sqrt(state.speed ** 2 + 2 * ACCELERATION * ahead);
     const average = Math.min(state.maxSpeed, arrival + ACCELERATION * REPEAT_JUMP_TIME / 2);
     return Math.max(166, average * REPEAT_JUMP_TIME);
+  }
+
+  function chooseLane(state, treat) {
+    if (state.level < FLIGHT_LEVEL) return 0;
+    // First teach sustained flight over the piles, then a single tap to land.
+    if (state.flightIntro === 'takeoff') {
+      if (!treat) return 0;
+      state.flightIntro = 'land';
+      return 1;
+    }
+    if (state.flightIntro === 'land') {
+      state.flightIntro = null;
+      return 1;
+    }
+    return state.rng() < 0.5 ? 1 : 0;
+  }
+
+  function unlockFlight(state) {
+    state.y = state.vy = 0;
+    state.flightIntro = 'takeoff';
+    // Wide screens may already have several objects queued. Keep their times.
+    for (const item of state.items) {
+      if (!item.hit && item.x > state.x) item.lane = chooseLane(state, item.type === 'treat');
+    }
   }
 
   function fillTrack(state) {
@@ -410,13 +495,13 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       } else {
         state.poopsUntilTreat--;
       }
-      items.push({ type: treat ? 'treat' : 'poop', count, x, hit: false });
+      items.push({ type: treat ? 'treat' : 'poop', lane: chooseLane(state, treat), count, x, hit: false });
     }
   }
 
   function resize(state, width) {
     state.width = Number.isFinite(width) ? Math.max(200, width) : 320;
-    const x = Math.max(48, Math.round(state.width * 0.22));
+    const x = Math.max(state.level >= FLIGHT_LEVEL ? 55 : 48, Math.round(state.width * 0.22));
     // Rotation should leave the time to the next collision unchanged.
     for (const item of state.items) item.x += x - state.x;
     state.x = x;
@@ -424,7 +509,12 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   }
 
   function jump(state) {
-    if (state.status !== 'running' || state.y > 0 || state.vy !== 0) return false;
+    if (state.status !== 'running') return false;
+    if (state.level >= FLIGHT_LEVEL) {
+      state.lane = 1 - state.lane;
+      return true;
+    }
+    if (state.y > 0 || state.vy !== 0) return false;
     state.vy = JUMP_SPEED;
     return true;
   }
@@ -444,6 +534,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       state.hp = Math.min(state.max, state.hp + 1);
       if (++state.food === state.max) {
         state.level++;
+        if (state.level === FLIGHT_LEVEL) unlockFlight(state);
         state.max++;
         state.food = 0;
         state.hp = state.max;
@@ -466,7 +557,12 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     state.score += Math.floor(state.distance * 10 / PX_PER_METRE)
       - Math.floor(before * 10 / PX_PER_METRE);
 
-    if (state.y || state.vy) {
+    const pilot = state.level >= FLIGHT_LEVEL;
+    if (pilot) {
+      // Reversing mid-flight changes direction without teleporting the dog.
+      const dy = dt * FLIGHT_HEIGHT / SWITCH_TIME;
+      state.y = state.lane ? Math.min(FLIGHT_HEIGHT, state.y + dy) : Math.max(0, state.y - dy);
+    } else if (state.y || state.vy) {
       state.y += (state.vy - GRAVITY * dt / 2) * dt;
       state.vy -= GRAVITY * dt;
       if (state.y <= 0) state.y = state.vy = 0;
@@ -474,9 +570,12 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     for (const item of state.items) {
       item.x -= dx;
       const treat = item.type === 'treat';
-      // Only test the paws, leaving the ears, muzzle and tail clear.
-      if (!item.hit && state.y < (treat ? 17 : 11)
-          && Math.abs(state.x - item.x) < (treat ? 22 : 18 + extraRadius(item.count))) {
+      // The midpoint is the lane boundary. Repeated taps cannot create a
+      // third safe lane. A pigeon is a single body, even in heavy armour.
+      const touching = pilot ? (state.y >= FLIGHT_HEIGHT / 2) === Boolean(item.lane)
+        : state.y < (treat ? 17 : 11);
+      const reach = treat ? 22 : item.lane ? 22 + extraRadius(item.count) / 4 : 18 + extraRadius(item.count);
+      if (!item.hit && touching && Math.abs(state.x - item.x) < reach) {
         contact(state, item, events);
       }
     }
@@ -496,7 +595,10 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   }
 
   function resume(state) {
-    if (state.status === 'level') state.status = 'running';
+    if (state.status !== 'level') return;
+    // Make room for the unfolded cape on phones after the transformation.
+    if (state.level === FLIGHT_LEVEL) resize(state, state.width);
+    state.status = 'running';
   }
 
   function isSpecial(name) {
@@ -535,7 +637,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     return { rows, place: rows.indexOf(current) + 1 };
   }
 
-  const api = { create, resize, jump, step, resume, isSpecial, rank, PILE_SPACING };
+  const api = { create, resize, jump, step, resume, isSpecial, rank, PILE_SPACING, FLIGHT_LEVEL, FLIGHT_HEIGHT };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KorgiGame = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -622,12 +724,33 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     });
   }
 
+  // Soft bell arpeggio, resolving to a sustained C6 chord on the reveal.
+  function flight() {
+    const melody = [
+      [0, 392], [.115, 523.25], [.23, 659.25], [.345, 784], [.50, 987.77],
+      [.70, 880], [.95, 523.25], [.95, 659.25], [.95, 784], [.95, 1046.5]
+    ];
+    return clip(1.95, .18, t => {
+      let sum = 0;
+      for (const [start, hz] of melody) {
+        const age = t - start;
+        if (age < 0 || age > 1) continue;
+        const phase = tau * hz * age;
+        const envelope = Math.min(1, age / .008) * (1 - age) ** 2;
+        sum += envelope * (Math.sin(phase) + .25 * Math.sin(2.003 * phase) + .10 * Math.sin(3 * phase));
+      }
+      return sum;
+    });
+  }
+
   const effects = {
     jump: () => notes([320], 0, 0.13, 0.105, 520),
+    up: () => notes([392], 0, 0.16, 0.075, 395),
+    down: () => notes([659], 0, 0.16, 0.075, -365),
     click: () => notes([750], 0, 0.065, 0.09, -260),
     level: () => notes([523, 659, 784, 1047], 0.09, 0.33, 0.16),
     over: () => notes([523, 392, 330, 262], 0.15, 0.45, 0.14),
-    lick
+    lick, flight
   };
 
   // Call directly from a tap or key press, including after returning to Safari.
@@ -774,8 +897,43 @@ const Corgi = (function () {
     return cache[key];
   }
 
-  function portraitHead(blink,lip,lick) {
-    return memo(['face',blink,lip,lick],()=>sprite(46,44,({poly:p,rect:r,oval:o,ctx})=>{
+  const navy='#242047', indigo='#343391', royal='#3457df', blue='#4794ff', sky='#93e7ff';
+
+  // Brass rims, leather band and a clear patch in each lens for the expression.
+  function goggles({rect:r,oval:o,poly:p},front,blink,lift=0) {
+    const y=front?23:17;
+    r(ink,front?5:3,y-3,front?36:20,6);
+    r(chestnut,front?6:4,y-2,front?34:10,3);
+    r(copper,front?6:4,y-2,front?34:10,1);
+    if(front) {
+      r(dark,20,y-2,5,4);r(gold,20,y-1,5,2);
+    } else {
+      o(ink,22,11,7,9);o(amber,23,12,5,7);o(blue,24,13,3,5);
+      r(gold,8,15,2,3);r(white,8,15,2,1);
+    }
+    for(const x of front?[15,30]:[19]) {
+      o(dark,x-8,y-7,16,14);o(cinnamon,x-7,y-6,14,12);
+      o(amber,x-7,y-6,14,11);o(gold,x-6,y-6,12,9);
+      o(navy,x-6,y-5,12,10);o('#428ccf',x-5,y-4,10,8);
+      o(sky,x-5,y-4,10,6);r('#dcfaff',x-4,y-3,5,3);
+      if(lift>2) {
+        // Reflect the sky until the lens has come down over the eye.
+        p(white,[x-4,y,x,y-4,x+3,y-4,x-3,y+2]);
+      } else if(blink) {
+        r(dark,x-3,y,6,2);r(dark,x-2,y-1,4,1);
+      } else {
+        const eye=x+(front?0:1);
+        o(dark,eye-3,y-3,5,6);
+        r('#714057',eye-2,y+1,3,1);r(white,eye-1,y-2,2,2);
+      }
+      r(white,x-4,y-6,4,1);r(white,x-4,y-2,1,2);
+      r(sky,x+2,y+2,2,1);
+    }
+  }
+
+  function portraitHead(blink,lip,lick,pilot) {
+    return memo(['face',blink,lip,lick,pilot],()=>sprite(46,44,paint=>{
+      const {poly:p,rect:r,oval:o,ctx}=paint;
       for(let side=0;side<2;side++) {
         ctx.save();
         if(side) {ctx.translate(46,0);ctx.scale(-1,1);}
@@ -823,6 +981,7 @@ const Corgi = (function () {
       p(ink,[13,31,32,31,29,35,25,39,19,39,14,34]);
       p(dark,[15,31,30,31,27,35,18,36]);
       o(white,14,26,10,7);o(white,21,26,10,7);
+      if(pilot)goggles(paint,true,blink);
       r(ink,21,30,2,4);
       o(dark,18,26,8,5);r(dark,20,30,4,1);
       r('#6b3736',19,27,6,2);r('#985554',19,27,5,1);
@@ -853,10 +1012,10 @@ const Corgi = (function () {
     r(mauve,x+2,y-2,1,2);r(mauve,x+6,y-2,1,2);
   }
 
-  function portrait(t,special,happy,lick) {
+  function portrait(t,special,happy,lick,pilot=false) {
     const blink=happy||t%3.8>3.64, lip=Math.sin(t*7)>0?1:0;
     const wag=Math.round(Math.sin(t*8)), bob=Math.round(Math.sin(t*4));
-    return memo(['stand',blink,lip,wag,bob,special,lick],()=>{
+    return memo(['stand',blink,lip,wag,bob,special,lick,pilot],()=>{
       const body=sprite(68,68,paint=>{
         const {poly:p,oval:o,rect:r}=paint;
         forepaw(paint,37,56,true);
@@ -878,6 +1037,16 @@ const Corgi = (function () {
         forepaw(paint,29,65,false);
         p(ginger,[30,54,36,47,40,46,40,52,36,58,32,58]);
         p(amber,[30,54,34,50,34,53,36,54,34,59,32,58]);
+        if(pilot) {
+          p(navy,[33,29,44,25,53,27,57,32,63,38,66,47+wag,57,44,52,45,36,38]);
+          p(royal,[34,30,44,26,52,28,58,35,64,44+wag,53,42,37,37]);
+          p(blue,[38,32,41,27,49,27,55,31,44,29,54,36,42,33]);
+          p(indigo,[39,34,53,38,55,40,52,40,58,44,45,39]);
+          p(gold,[39,36,53,41,62,42+wag,64,45+wag,54,43,39,38]);
+          p(navy,[11,37,40,33,45,36,35,42,24,48,13,45]);
+          p(royal,[12,38,39,34,43,36,25,46,13,44]);
+          clasp(paint,35,41);
+        }
         bobtail(paint,57,32+wag);
         if(special) {
           p(wine,[34,39,49,33,46,39,50,41,36,44,24,52,13,45,11,37]);
@@ -887,14 +1056,15 @@ const Corgi = (function () {
         }
       },ink,1,1);
       const {stamp}=Pixels.painter(body);
-      stamp(portraitHead(blink,lip,lick),0,1+bob);
+      stamp(portraitHead(blink,lip,lick,pilot),0,1+bob);
       return body;
     });
   }
 
   // Profile faces the direction of travel. Both ears trail a little at takeoff.
-  function profile(ear,blink,asleep,lip) {
-    return memo(['profile',ear,blink,asleep,lip],()=>sprite(35,32,({poly:p,oval:o,rect:r})=>{
+  function profile(ear,blink,asleep,lip,glasses=0) {
+    return memo(['profile',ear,blink,asleep,lip,glasses],()=>sprite(35,32,paint=>{
+      const {poly:p,oval:o,rect:r,ctx}=paint;
       p(cinnamon,[14,10,20-ear,3,23-ear,2,24,4,23,13]);
       p(amber,[16,10,21-ear,4,23-ear,3,21,11]);
       p('#ffb07a',[19,9,22-ear,5,21,11]);
@@ -922,6 +1092,11 @@ const Corgi = (function () {
         r('#774143',18,19,3,1);r(white,19,16,2,2);
       }
       o('#ff9464',12,21,4,2);
+      if(glasses) {
+        ctx.save();ctx.translate(0,glasses-9);
+        goggles(paint,false,blink,9-glasses);
+        ctx.restore();
+      }
       o(dark,28,17,6,5);r('#86504a',29,18,4,1);r(shade,29,18,1,1);
       if(asleep) {
         r(ink,20,23,3,1);r(ink,22,24,7,1);
@@ -991,12 +1166,59 @@ const Corgi = (function () {
     r(far?chestnut:cinnamon,toe-3,y,7,1);
   }
 
-  function side(phase,special,hurt,jumping) {
+  function clasp({oval:o,rect:r},x,y) {
+    o(ink,x-3,y-3,7,7);o(copper,x-2,y-2,5,5);o(gold,x-2,y-2,5,4);
+    r(white,x-1,y-2,2,1);r('#fff394',x-1,y-1,2,2);
+  }
+
+  // A travelling fold widens towards the free edge. All trim follows the fabric.
+  function cape({poly:p},phase,open) {
+    function cloth(color,points,crest=false) {
+      for(let i=0;i<points.length;i+=2) {
+        const x=points[i], y=points[i+1];
+        const u=crest?4:x;
+        const fold=(33-u)*.075*Math.sin(phase*Math.PI/24+u*.17);
+        points[i]=Math.round(33+(x-33)*open);
+        points[i+1]=Math.round(18+(y+fold-18)*open);
+      }
+      p(color,points);
+    }
+    cloth(navy,[-12,8,-2,7,9,8,17,10,26,10,36,16,34,25,24,23,14,20,3,19,-9,21,-6,15]);
+    cloth(indigo,[-10,9,-2,8,9,9,17,11,26,11,35,16,33,24,16,19,3,18,-7,20,-5,15]);
+    cloth(royal,[-10,9,1,8,10,9,26,11,34,16,30,20,20,17,25,20,12,17,-6,18,-5,15]);
+    cloth(blue,[-10,9,0,8,10,9,26,11,33,15,20,13,23,15,11,12,-2,10,-8,11]);
+    cloth(sky,[-9,9,0,8,10,9,18,11,7,10,-6,10]);
+    cloth(gold,[-7,18,3,16,13,17,22,20,33,22,33,24,21,21,13,19,3,18,-7,20]);
+    cloth(sun,[-6,18,2,16,8,17,1,17,-7,19]);
+    cloth(gold,[4,8,6,11,10,13,6,14,4,18,2,14,-2,13,2,11],true);
+    cloth(white,[4,10,5,12,7,13,5,14,4,16,3,14,1,13,3,12],true);
+  }
+
+  // Extend the front paws into the wind and let the hind pair stream behind.
+  function flyingLeg({ctx,poly:p,oval:o,rect:r},front,far,wave) {
+    ctx.save();
+    ctx.translate(front?42:19,(front?34:31)+(far?5:0)+(front?wave:-wave));
+    if(!front)ctx.scale(-1,1);
+    const toe=far?14:19;
+    p(far?chestnut:cinnamon,[-5,-4,4,-3,toe,-2,toe,4,4,5,-4,3]);
+    p(far?copper:ginger,[-5,-5,3,-4,toe,-2,toe,3,4,4,-4,2]);
+    if(!far) {
+      o(ginger,-5,-5,10,8);
+      p(amber,[-2,-3,6,-2,14,-2,13,1,6,0,7,2,0,0]);
+    }
+    o(far?mauve:shade,toe-5,-3,10,8);
+    o(far?shade:white,toe-4,-3,9,6);
+    r(far?mauve:shade,toe+2,1,3,1);
+    ctx.restore();
+  }
+
+  function side(phase,special,hurt,jumping,stage=null,flying=false) {
+    const equipped=stage!==null;
     const air=jumping!==null;
-    const bob=air?-1:Math.round(1.5*Math.cos((phase-8)*Math.PI/12)-.5);
     const wave=air?0:Math.round(Math.sin(phase*Math.PI/12));
+    const bob=flying?wave:air?-1:Math.round(1.5*Math.cos((phase-8)*Math.PI/12)-.5);
     const wag=air?Math.sign(jumping):wave;
-    const ear=air?1:Math.max(0,-bob-1);
+    const ear=air||flying?1:Math.max(0,-bob-1);
     const lip=phase%24<12?1:0;
     function paw(front,far) {
       if(air) {
@@ -1006,18 +1228,30 @@ const Corgi = (function () {
       const offset=(front?0:25)+(far?24:0);
       return step((phase+offset)%stride);
     }
-    return sprite(68,48,paint=>{
+    return sprite(equipped?84:68,48,paint=>{
       const {ctx,stamp}=paint;
-      leg(paint,false,true,bob,paw(false,true));
-      leg(paint,true,true,bob,paw(true,true));
+      if(equipped)ctx.translate(14,0);
+      function legs(far) {
+        for(const front of [false,true]) {
+          if(flying)flyingLeg(paint,front,far,wave);
+          else leg(paint,front,far,bob,paw(front,far));
+        }
+      }
+      legs(true);
       ctx.save();ctx.translate(0,bob);
       flank(paint);bobtail(paint,12,23+wag);
       ctx.restore();
-      leg(paint,false,false,bob,paw(false,false));
-      leg(paint,true,false,bob,paw(true,false));
+      legs(false);
       ctx.save();ctx.translate(0,bob);
+      if(stage>0) {
+        cape(paint,phase,Math.min(1,stage/12));
+        paint.poly(navy,[30,18,36,16,45,33,41,34,33,29]);
+        paint.poly(royal,[31,19,35,17,42,32,34,28]);
+      }
       if(special)scarf(paint,wave);
-      stamp(profile(ear,hurt,false,lip),32,3+(air?-Math.sign(jumping):0));
+      if(stage>0)clasp(paint,33,23);
+      const glasses=Math.max(0,stage-9);
+      stamp(profile(ear,hurt,false,lip,glasses),32,flying?1:3+(air?-Math.sign(jumping):0));
       ctx.restore();
     },ink,1);
   }
@@ -1030,6 +1264,14 @@ const Corgi = (function () {
     const tilt=Math.round(velocity/250);
     return memo(['jump',tilt,special],()=>side(0,special,false,tilt));
   }
+  function pilot(distance,t,special,hurt,flying,progress=1) {
+    // Keep the flutter time-based in the sky and synchronized to the gait on land.
+    const phase=flying?Math.floor(t*24)%12*4:Math.round(distance)%stride;
+    const stage=Math.round(Math.max(0,Math.min(1,progress))*18);
+    const draw=()=>side(phase,special,hurt,null,stage,flying);
+    // Only the final costume repeats; don't cache every possible outfit change.
+    return stage<18?draw():memo(['pilot',phase,special,hurt,flying],draw);
+  }
   // Draw matching halves around the centre line of the back.
   function mirror(ctx,draw) {
     ctx.save();
@@ -1039,7 +1281,7 @@ const Corgi = (function () {
     ctx.restore();
   }
 
-  function nape({ctx,poly:p,oval:o,rect:r},dip,special) {
+  function nape({ctx,poly:p,oval:o,rect:r},dip,special,pilot) {
     const tilt=dip;
     o(cinnamon,-16,8,32,22);
     o(ginger,-15,8,30,20);
@@ -1056,6 +1298,12 @@ const Corgi = (function () {
     });
     p(gold,[-9,12,-5,9,3,8,8,10,10,14,6,11,7,13,2,11,-3,13,-2,11]);
     r(sun,-4,9,6,1);
+    if(pilot) {
+      p(ink,[-16,11,-8,13,8,13,16,11,16,16,7,18,-7,18,-16,16]);
+      p(chestnut,[-16,12,-8,14,8,14,16,12,16,15,7,17,-7,17,-16,15]);
+      r(copper,-9,14,18,1);r(gold,-3,13,6,5);r(ink,-2,14,4,3);
+      r(copper,-2,14,4,1);r(sun,-2,13,3,1);r(gold,0,15,2,1);
+    }
     // Keep a band of the ruff or scarf visible when the shoulders rise.
     ctx.save();
     ctx.translate(0,-Math.round(dip/2));
@@ -1114,15 +1362,28 @@ const Corgi = (function () {
     });
   }
 
-  function sleep(t,special,elapsed=2) {
+  function sleep(t,special,elapsed=2,pilot=false) {
     // Pivot first, lower the head, then stretch the hind legs towards us.
     const turn=Math.max(0,3-Math.floor(elapsed*14));
     const dip=Math.round(4*Math.min(1,Math.max(0,(elapsed-.21)/.25)));
     const spread=Math.round(7*Math.min(1,Math.max(0,(elapsed-.34)/.29)));
     const rise=spread===7?Math.round(Math.sin(t*3)):0;
     const wag=elapsed<.82?Math.round(2*Math.sin(elapsed*19)):0;
-    return memo(['sleep',turn,dip,spread,rise,wag,special],()=>sprite(68,64,paint=>{
-      const {ctx,oval:o,rect:r,stamp}=paint;
+    return memo(['sleep',turn,dip,spread,rise,wag,special,pilot],()=>sprite(68,64,paint=>{
+      const {ctx,poly:p,oval:o,rect:r,stamp}=paint;
+      if(pilot) {
+        ctx.save();ctx.translate(34,0);
+        // The cape settles on either side, leaving the bobtail and paws visible.
+        mirror(ctx,()=>{
+          const x=24+spread;
+          p(navy,[0,20,13,20,20,26,x,44,x-5,43,x-9,46,0,40]);
+          p(royal,[0,21,13,21,19,26,x-2,42,x-6,41,x-9,44,0,39]);
+          p(blue,[14,23,19,26,x-5,37,18,31]);
+          p(indigo,[12,24,18,27,x-7,41,12,40]);
+          p(gold,[18,40,x-7,39,x-2,40,x-1,42,x-7,41,20,43]);
+        });
+        ctx.restore();
+      }
       ctx.save();
       if(turn) {
         o(copper,18,24,36,21);
@@ -1137,7 +1398,7 @@ const Corgi = (function () {
           o(wine,-22,21,26,10);
           o(red,-23,21,25,8);
         }
-        stamp(profile(0,true,true,0),-16,5);
+        stamp(profile(0,true,true,0,pilot?9:0),-16,5);
       } else {
         if(dip)mirror(ctx,()=>{
           const x=9+dip;
@@ -1145,7 +1406,7 @@ const Corgi = (function () {
           o(shade,x,19,9,8);o(white,x+1,19,8,6);
           r(shade,x+4,19,1,2);r(shade,x+7,20,1,2);
         });
-        nape(paint,dip,special);
+        nape(paint,dip,special,pilot);
       }
       ctx.restore();
       ctx.save();
@@ -1156,7 +1417,7 @@ const Corgi = (function () {
       ctx.restore();
     },ink,1));
   }
-  return {portrait,run,jump,sleep};
+  return {portrait,run,jump,pilot,sleep};
 })();
 
 /* Prepaint the forest into repeatable strips. Only the offsets change on a run. */
@@ -1616,12 +1877,166 @@ const Sprites = (function () {
   return {icons,logo,first,last};
 })();
 
+// The air lane uses one bird per obstacle. Its silhouette gives away its strength.
+const Sky = (function () {
+  'use strict';
+  const {sprite}=Pixels;
+  const ink='#302039', violet='#484277', slate='#716ea3', lilac='#a4a8d1',
+    silver='#d4dcf0', white='#fffdf2', orange='#ff9336', gold='#ffdc58';
+  const birds=[], chutes=[];
+
+  // Four poses from the top of the stroke through to the downbeat.
+  const wings=[
+    [[0,2,0,-6,4,-12,14,-20,15,-18,11,-11,17,-15,17,-11,13,-6,18,-8,17,-4,12,1,6,3],
+     [0,1,1,-7,4,-11,14,-20,10,-10,5,-5,9,-7,6,-3,13,-5,8,1],
+     [2,-8,7,-14,10,-14,6,-10,12,-10,10,-8,6,-8,9,-6,5,-6]],
+    [[0,2,1,-4,5,-8,21,-13,21,-10,15,-6,21,-8,21,-5,14,-2,18,-2,16,1,10,3,3,3],
+     [0,1,1,-5,5,-8,21,-13,16,-9,10,-6,15,-6,10,-3,14,-2,9,1],
+     [5,-8,8,-9,11,-6,13,-5,10,-4,13,-2,9,-2]],
+    [[0,0,6,-3,21,0,22,2,20,4,15,4,20,6,19,8,12,8,16,10,12,11,5,8,1,5],
+     [0,0,7,-3,21,0,17,2,11,2,16,5,12,6,8,4,11,8,6,6],
+     [7,-3,10,-2,10,1,12,3,9,3,9,6,6,4]],
+    [[0,0,5,-1,12,3,17,9,15,10,12,9,16,15,14,16,9,13,11,18,8,19,2,13,0,8],
+     [0,0,6,0,11,4,14,9,9,6,11,12,6,9,9,17,2,11],
+     [1,8,4,9,4,6,9,6,10,9,6,8,6,11,1,10]]
+  ];
+  function wing({ctx,poly:p,oval:o},pose,x,y,far) {
+    ctx.save();ctx.translate(x,y);
+    const [tips,coverts,bar]=wings[pose];
+    p(far?ink:violet,tips);
+    p(far?violet:lilac,coverts);
+    p(far?ink:violet,bar);
+    o(far?violet:slate,-1,pose<2?-6:-2,9,8);
+    if(!far) {
+      o(lilac,0,pose<2?-6:-2,7,5);
+      p(silver,pose<2?[0,-2,2,-6,9,-9,4,-4,5,-4,2,-2]:[0,1,3,-2,7,-1,4,0,6,2,2,1]);
+    }
+    ctx.restore();
+  }
+
+  function armour({poly:p,oval:o,rect:r}) {
+    const steel='#5780b3', blue='#95c8e9', ice='#d9faff', shadow='#29345e';
+    // Plume and helmet. Leave both rolling eyes visible under the brim.
+    p(ink,[10,9,10,5,16,1,24,1,33,8,27,8,30,12,22,10,19,7,15,9]);
+    p('#b31a42',[11,8,11,5,16,1,24,1,31,7,25,6,28,10,22,9,19,6,15,8]);
+    p('#ff3942',[11,7,13,3,17,1,24,1,29,6,24,4,26,8,19,4,15,7]);
+    r('#ff9566',16,2,7,1);
+    o(shadow,4,7,22,18);o(steel,4,7,21,17);
+    p(blue,[4,15,6,10,11,7,17,7,20,10,21,15]);
+    p(ice,[5,14,7,10,12,7,18,8,13,10,11,14]);
+    p(white,[6,13,8,10,12,9,9,13]);
+    r(shadow,13,6,4,9);r(blue,13,6,2,8);r(white,13,7,1,4);
+    p(ink,[2,13,19,13,26,15,25,24,22,27,18,25,18,17,2,17]);
+    p(steel,[2,13,19,13,25,15,24,23,21,26,19,25,19,15,2,16]);
+    r(ice,2,13,17,1);r(white,5,14,5,1);
+    r(blue,19,16,2,8);r(ice,19,16,1,6);
+    r(shadow,20,15,4,4);r(gold,21,16,2,2);
+    // Three overlapping steel plates with a bright edge and a row of rivets.
+    p(ink,[6,25,18,26,26,22,33,28,29,37,23,40,13,40,7,36,5,31]);
+    for(let i=2;i>=0;i--) {
+      const x=6+i,y=25+i*4;
+      p(shadow,[x,y,15,y+2,26,y-3,30,y,26,y+4,16,y+7,x+2,y+5]);
+      p(steel,[x,y,15,y+2,26,y-3,27,y,23,y+3,16,y+5,x+1,y+3]);
+      p(blue,[x,y,16,y+2,15,y+5,x+1,y+3]);
+      p(ice,[x,y,16,y+2,25,y-2,25,y,16,y+3,x,y+1]);
+      r(white,x+2,y+1,2,2);r(gold,20,y+2,2,1);
+    }
+  }
+
+  function bird(count,pose) {
+    const thin=count===1, knight=count===3;
+    return sprite(50,44,paint=>{
+      const {poly:p,oval:o,rect:r,ctx}=paint;
+      wing(paint,pose,knight?23:18,22,true);
+      // Fanned tail and small trailing feet.
+      p(violet,[28,25,46,18,45,22,48,22,46,25,48,27,30,29]);
+      p(lilac,[31,24,42,20,41,22,37,24,42,24,42,26,33,28]);
+      const foot=thin?28:34;
+      for(let i=0;i<2;i++) {
+        const x=24+i*6,y=foot-i*2;
+        p(orange,[x,y-2,x+7,y+2,x+10,y+2,x+10,y+4,x+7,y+4,x+8,y+6,x+6,y+6,x+3,y+3,x,y+2]);
+      }
+      if(thin) {
+        o(slate,17,22,20,9);o(lilac,17,22,17,7);
+        p(violet,[10,15,16,13,19,21,23,22,21,29,15,26]);
+        p('#168787',[11,15,17,16,18,21,21,23,17,25,14,23]);
+        p('#63f4cc',[12,18,15,19,17,24,14,22]);
+        p(silver,[15,24,20,25,23,24,29,28,24,29,18,27]);
+      } else {
+        o(violet,8,16,31,21);o(lilac,8,16,30,19);
+        o(silver,9,22,22,12);o(white,10,24,15,8);
+        p(violet,[8,14,20,10,23,19,28,23,21,23,22,25,17,24,14,26,8,23]);
+        p('#158484',[8,18,18,16,25,22,20,21,20,24,16,23,14,25,9,23]);
+        p('#5de8bf',[8,18,16,19,14,24,10,22]);
+      }
+      const head=knight?8:thin?0:2;
+      ctx.save();ctx.translate(0,head);
+      o(violet,5,5,17,15);o(slate,5,5,16,13);
+      p(lilac,[6,11,7,7,12,5,9,2,14,3,16,6,20,4,18,8,13,7,11,11]);
+      r(silver,11,6,4,1);
+      ctx.restore();
+      if(knight)armour(paint);
+      ctx.save();ctx.translate(0,head);
+      // His eyes can't quite agree where to look.
+      o(ink,4,8,8,8);o(white,4,8,7,7);
+      o(ink,9,8,10,10);o(white,10,9,8,8);
+      r(ink,6,9,2,3);r(ink,11,13,3,3);
+      r('#f397ac',16,17,3,1);
+      p(ink,[1,16,6,13,10,14,12,17,9,21,4,21,6,18,1,18]);
+      p(orange,[1,16,6,13,9,14,11,17,2,17]);
+      r(gold,4,15,5,1);r('#ff7956',5,19,4,1);r(orange,4,20,5,1);
+      ctx.restore();
+      wing(paint,pose,knight?26:24,22,false);
+    },ink);
+  }
+
+  const canopy=sprite(37,17,({ctx,poly:p,rect:r})=>{
+    ctx.translate(18,0);
+    p('#aa2940',[-17,15,-16,10,-13,6,-8,3,-4,2,4,2,8,3,13,6,16,10,17,15,
+      12,13,6,15,0,13,-6,15,-12,13]);
+    p('#ff453c',[-17,14,-15,8,-9,3,-4,2,4,2,11,4,15,8,16,13,10,11,6,13,0,11,-6,13,-12,11]);
+    for(const d of [-1,1]) {
+      ctx.save();ctx.scale(d,1);
+      p('#ffc782',[3,2,9,3,14,9,16,15,12,13,6,15,5,9]);
+      p(white,[3,2,8,3,13,9,15,13,11,11,6,13,5,8]);
+      ctx.restore();
+    }
+    r('#ff9571',-3,3,6,2);r('#fff4c4',-3,3,3,1);
+  },ink);
+  function chute(sway) {
+    return sprite(41,48,({poly:p,stamp})=>{
+      for(const dx of [-16,-6,6,16]) {
+        const x=20+dx+sway;
+        p(ink,[x-1,12,x+1,12,21,29,19,29]);
+        p('#fff4c4',[x-1,12,x,12,20,29,19,29]);
+      }
+      stamp(canopy,2+sway,0);
+      stamp(Sprites.icons.treat,7,24);
+    });
+  }
+
+  function pigeon(count,t) {
+    const pose=[0,1,2,3,2,1][Math.floor(t*24)%6];
+    const i=count*4+pose;
+    if(!birds[i])birds[i]=bird(count,pose);
+    return birds[i];
+  }
+  function parachute(t) {
+    const sway=Math.round(2*Math.sin(t*5));
+    if(!chutes[sway+2])chutes[sway+2]=chute(sway);
+    return chutes[sway+2];
+  }
+  return {pigeon,parachute};
+})();
+
 const Scene = (function () {
   'use strict';
   const {icons}=Sprites;
-  let canvas, paint, bg, w, h, k, floor;
+  let canvas, paint, bg, w, h, k, floor, skyHeight;
   const hitDuration=.32;
   const biteDuration=.56;
+  const flightDuration=1.95;
+  const {FLIGHT_HEIGHT,FLIGHT_LEVEL}=KorgiGame;
   const crumbs=[[-13,44,2],[9,62,3],[24,35,3],[36,55,2],[46,24,2],[25,71,2]];
   const recoil=[-3,2,-2,1,-1,1,0,0];
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -1630,7 +2045,9 @@ const Scene = (function () {
   function drawDog(dog,x,y,hurt) {
     if(hurt>0) {
       // Tint only the opaque sprite pixels, keeping the cached art intact.
-      if(!tinted) tinted=Pixels.painter(Pixels.canvas(dog.width,dog.height));
+      if(!tinted || tinted.ctx.canvas.width!==dog.width) {
+        tinted=Pixels.painter(Pixels.canvas(dog.width,dog.height));
+      }
       const {ctx,rect,stamp}=tinted;
       ctx.clearRect(0,0,dog.width,dog.height);
       stamp(dog,0,0);
@@ -1647,7 +2064,8 @@ const Scene = (function () {
         if(frame===0||frame===2)y-=k;
       }
     }
-    paint.stamp(dog,x-34*k,y-47*k,k);
+    // Both costumes leave 34 pixels ahead of the paws. The cape extends left.
+    paint.stamp(dog,x-(dog.width-34)*k,y-47*k,k);
   }
   function size(element) {
     canvas=element;
@@ -1662,6 +2080,8 @@ const Scene = (function () {
     }
     const units=Math.max(224,Math.round(240*aspect));
     k=w/units;
+    // Use a little more of the clearing above the treetops on tall phones.
+    skyHeight=Math.max(FLIGHT_HEIGHT,Math.min(100,h*.205/k));
     return units;
   }
   function shadow(x,y,width,height) {
@@ -1750,19 +2170,20 @@ const Scene = (function () {
       }
     }
   }
-  function lick(s,t,phase,special) {
+  function lick(s,t,phase,special,pilot) {
     const {stamp,rect,ctx}=paint;
     const progress=Math.min(1,Math.max(0,(phase-.16)/.5));
     const zoom=1-Math.pow(1-progress,3);
     const scale=.66*k+(Math.min(h*.013,w*.0175)-.66*k)*zoom;
     const x=s.x*k+(w/2-s.x*k)*zoom;
-    const y=floor+((h+65*scale)*.5-floor)*zoom;
+    const start=floor-(pilot?s.y*skyHeight/FLIGHT_HEIGHT:s.y)*k;
+    const y=start+((h+65*scale)*.5-start)*zoom;
     const m=phase<=.72||phase>=1.32?0:Math.sin(Math.PI*(phase-.72)/.6);
     ctx.globalAlpha=zoom*.27;
     rect('#1a372d',0,0,w,h);
     ctx.globalAlpha=1;
     shadow(x+scale*10,y-2*scale,53*scale,8*scale);
-    stamp(Corgi.portrait(t,special,phase>.63&&phase<1.46,m>0),x-22*scale,y-66*scale,scale);
+    stamp(Corgi.portrait(t,special,phase>.63&&phase<1.46,m>0,pilot),x-22*scale,y-66*scale,scale);
     if(m>0)tongue(x,y-29*scale,scale,m);
     if(phase>1.02&&phase<1.53) {
       star(x+scale*13,y-scale*(42+phase*6),4,false);
@@ -1777,13 +2198,13 @@ const Scene = (function () {
       }
     }
   }
-  function nap(x,t,elapsed,special) {
+  function nap(x,t,elapsed,special,pilot) {
     const {ctx,stamp}=paint;
     if(reducedMotion.matches) {
       t=0;
       elapsed=2;
     }
-    const dog=Corgi.sleep(t,special,elapsed);
+    const dog=Corgi.sleep(t,special,elapsed,pilot);
     // Keep the standing paws on the trail while the toes slide towards us.
     shadow(x,floor-4*k,54*k,18*k);
     stamp(dog,x-dog.width*k/2,floor-(dog.height-5)*k,k);
@@ -1795,20 +2216,92 @@ const Scene = (function () {
     }
     ctx.globalAlpha=1;
   }
+
+  function reveal(t,age,special) {
+    const {ctx,rect,stamp}=paint;
+    const still=reducedMotion.matches;
+    const dress=still?1:Math.min(1,age/.95);
+    const rise=still?1:1-Math.pow(1-Math.min(1,Math.max(0,(age-.68)/.44)),3);
+    const scale=Math.min(w/108,h/116);
+    const x=w*.5+(2+5*rise)*scale;
+    const y=h*.5+(40-16*rise+(still?0:Math.sin(age*7)*2))*scale;
+    rect('#10254b91',0,0,w,h);
+    // A fan of pixel rays expands behind the cape as the last chord rings.
+    const cx=w/2, cy=h/2+5*scale;
+    ctx.save();
+    ctx.translate(Math.round(cx),Math.round(cy));
+    for(let i=0;i<16;i++) {
+      const a=i*Math.PI/8+(still?0:age*.25);
+      const radius=(i%2?34:49)*scale*(.48+.52*rise);
+      const point=b=>[Math.cos(b)*radius,Math.sin(b)*radius];
+      paint.poly(i%2?'#79f8ff3b':'#ffeba948',[0,0,...point(a-.07),...point(a+.07)]);
+    }
+    ctx.restore();
+    shadow(cx,h/2+41*scale,(66-rise*18)*scale,6*scale);
+    const dog=Corgi.pilot(still?0:age*96,t,special,false,rise>.25,dress);
+    stamp(dog,x-48*scale,y-47*scale,scale);
+    if(age>=.94 || still) {
+      text('Полетели!',cx,cy-45*scale,Math.round(13*scale),'#ffe360');
+      if(!still && age<1.35)star(x+21*scale,y-32*scale,1+Math.round(4*scale*Math.sin((age-.94)*7.5)),false);
+    }
+    for(let i=0;i<8;i++) {
+      const a=i*Math.PI/4+.25;
+      const flash=still ? .5 : Math.sin(age*8+i*5)*.5+.5;
+      star(cx+Math.cos(a)*46*scale,cy+Math.sin(a)*31*scale,Math.round((1+2*flash)*scale),i%2);
+    }
+  }
+
+  function airborne(item,u,t,hurt) {
+    const {stamp,ctx,rect}=paint;
+    const treat=item.type==='treat';
+    const y=floor-(skyHeight+20)*k;
+    if(item.hit) {
+      if(hurt>0 && !treat && !reducedMotion.matches) {
+        const f=1-hurt/hitDuration;
+        ctx.globalAlpha=1-f;
+        for(let i=0;i<7;i++) {
+          const a=i*2.4;
+          const x=u+Math.cos(a)*32*k*f, v=y+(Math.sin(a)*37+14*f)*k*f;
+          rect('#74769b',x-k,v,7*k,3*k);
+          rect('#eafaff',x,v-k,5*k,3*k);
+        }
+        ctx.globalAlpha=1;
+      }
+      return;
+    }
+    const icon=treat?Sky.parachute(t):Sky.pigeon(item.count||1,t);
+    const dy=(reducedMotion.matches?0:2*Math.sin(t*5))*k;
+    stamp(icon,u-icon.width*k/2,y+dy-(treat?33:icon.height/2)*k,k);
+    if(treat) {
+      star(u+13*k,y+dy-6*k,3,true);
+      star(u-14*k,y+dy+6*k,2,false);
+    }
+  }
+
   function track(s,t,mode,time,special,effects) {
     const {ctx,stamp,rect}=paint;
     // A fatal collision can catch a paw just before landing.
     const over=s.status==='over', x=s.x*k;
-    const lift=over?s.y*Math.max(0,1-time/hitDuration):s.y;
+    const intro=mode==='hello'||mode==='lick';
+    const pilot=s.level>FLIGHT_LEVEL || (s.level===FLIGHT_LEVEL && !intro && mode!=='bite');
+    const progress=s.y/FLIGHT_HEIGHT;
+    // Ease into each lane without changing the midpoint of the switch.
+    const height=pilot?skyHeight*progress*progress*(3-2*progress):s.y;
+    const lift=over?height*Math.max(0,1-time/hitDuration):height;
     const feet=floor-lift*k;
     const sleeping=over && (mode==='results'||time>=hitDuration);
     const hurt=effects.hurt>0 && !sleeping;
-    const intro=mode==='hello'||mode==='lick';
     bg.draw(paint,s.distance*k,t);
+    if(mode==='flight')return reveal(t,time,special);
+    if(mode==='level' && s.level===FLIGHT_LEVEL)return;
     for (const item of s.items) {
       const u=item.x*k, treat=item.type==='treat', count=item.count||1;
       const step=KorgiGame.PILE_SPACING*k, span=(count-1)*step;
-      if(u-span/2>w+20*k || (item.hit&&(treat||sleeping)))continue;
+      if(u-span/2>w+26*k || (item.hit&&(treat||sleeping)))continue;
+      if(item.lane) {
+        airborne(item,u,t,effects.hurt);
+        continue;
+      }
       shadow(u,floor,24*k+span,4*k);
       if(!item.hit) {
         const dy=treat ? k*(3+1.5*Math.sin(t*6)) : 0;
@@ -1824,9 +2317,9 @@ const Scene = (function () {
       }
     }
     if(intro && time>.15) {
-      lick(s,t,time,special);
+      lick(s,t,time,special,pilot);
     } else if(sleeping) {
-      nap(x,t,mode==='results'?2:time-hitDuration,special);
+      nap(x,t,mode==='results'?2:time-hitDuration,special,pilot);
     } else {
       shadow(x,floor+1,(54-lift*.4)*k,7*k);
       if(s.status==='running' && !s.y && mode==='running') {
@@ -1837,18 +2330,29 @@ const Scene = (function () {
         }
         ctx.globalAlpha=1;
       }
-      const dog=s.y>0 ? Corgi.jump(s.vy,special) : Corgi.run(s.distance,special,hurt);
+      const flying=pilot && lift>1;
+      if(flying && !reducedMotion.matches) {
+        for(let i=0;i<3;i++) {
+          const f=(t*3+i*.37)%1;
+          ctx.globalAlpha=.72*(1-f);
+          rect('#e1feff',x-(29+f*32)*k,feet-(11+i*8)*k,Math.ceil((7+f*9)*k),1.5*k);
+        }
+        ctx.globalAlpha=1;
+      }
+      const dog=pilot ? Corgi.pilot(s.distance,t,special,hurt,flying) :
+        s.y>0 ? Corgi.jump(s.vy,special) : Corgi.run(s.distance,special,hurt);
       drawDog(dog,x,feet,hurt ? effects.hurt : 0);
       if(effects.bite>0)bite(x,feet,effects.bite);
     }
     for (const e of effects.points) {
       ctx.globalAlpha=Math.min(1,e.life*4);
-      text(e.good?'+20':'−5',x,feet-(54+(1-e.life)*26)*k,Math.max(14,Math.round(k*15)),
+      const y=feet-(54+(1-e.life)*26)*k;
+      text(e.good?'+20':'−5',x,pilot?Math.max(h*.215,y):y,Math.max(14,Math.round(k*15)),
         e.good?'#beff68':'#ff7167',e.good?'#234324':'#531e29');
       ctx.globalAlpha=1;
     }
   }
-  return {size,menu,track,hitDuration,biteDuration};
+  return {size,menu,track,hitDuration,biteDuration,flightDuration};
 })();
 
 (function () {
@@ -1856,6 +2360,10 @@ const Scene = (function () {
   const Game=window.KorgiGame, Sound=window.KorgiSound;
   const $=id=>document.getElementById(id);
   const world=$('world'), input=$('name');
+  const jumpLabel=world.getAttribute('aria-label');
+  const touch=navigator.maxTouchPoints>0 || matchMedia('(pointer: coarse)').matches;
+  const flightTip=touch?'Коснись экрана для взлёта. Ещё раз — для посадки.':'Клик или пробел — взлёт. Ещё раз — посадка.';
+  $('flight-tip').textContent=flightTip;
   const storageKey='korgi.top3.v1';
   const hidden=(id,value)=>{ $(id).hidden=value; };
   function icon(el, id) {
@@ -1919,6 +2427,9 @@ const Scene = (function () {
     if(count===1)el.firstElementChild.style.flex='0 0 '+(100*value/max)+'%';
   }
   function hud() {
+    const pilot=state.level>=Game.FLIGHT_LEVEL;
+    $('hud').classList.toggle('pilot',pilot);
+    world.setAttribute('aria-label',pilot?flightTip:jumpLabel);
     bar('food',state.food,state.max);
     bar('hp',state.hp,state.max);
     $('level').textContent='Уровень '+state.level;
@@ -1966,15 +2477,19 @@ const Scene = (function () {
   function dialog(next) {
     screens(next);
     const end=mode==='results', records=mode==='records', up=mode==='level';
+    const flight=up && state.level===Game.FLIGHT_LEVEL;
     hidden('shade',false);
     hidden('stars',!end);
     hidden('table',!end&&!records);
     hidden('offline',!records);
     hidden('reward',!up);
+    hidden('flight-tip',!flight);
     hidden('back',records);
     $('shade').classList.toggle('results',end);
+    $('shade').classList.toggle('flight',flight);
     if(end||records)showScores(end?rank:0);
-    $('heading').textContent=end?'Твой счёт '+state.score:records?'Топ-3':up?'Новый уровень!':'Пауза';
+    $('heading').textContent=end?'Твой счёт '+state.score:records?'Топ-3':
+      flight?'Уровень '+state.level:up?'Новый уровень!':'Пауза';
     $('action').textContent=end?'Играть снова':records?'В меню':'Продолжить';
     $('action').focus({preventScroll:true});
   }
@@ -1985,7 +2500,7 @@ const Scene = (function () {
     effects.hurt=0;
     effects.bite=0;
     effects.points=[];
-    $('hint').textContent=(navigator.maxTouchPoints>0 || matchMedia('(pointer: coarse)').matches)?'Коснись экрана для прыжка':'Прыжок — клик или пробел';
+    $('hint').textContent=touch?'Коснись экрана для прыжка':'Прыжок — клик или пробел';
     screens(special?'hello':'running');
     hud();
     last=performance.now();
@@ -2017,7 +2532,7 @@ const Scene = (function () {
     if(Game.jump(state)) {
       jumped=true;
       hidden('hint',true);
-      Sound.play('jump');
+      Sound.play(state.level<Game.FLIGHT_LEVEL?'jump':state.lane?'up':'down');
     }
   }
   $('menu').addEventListener('submit',event=>{
@@ -2101,15 +2616,28 @@ const Scene = (function () {
         if(age>=.82 && age-dt<.82)Sound.play('lick');
         if(age>1.82) {
           if(mode==='hello')screens('running');
+          else if(state.level===Game.FLIGHT_LEVEL) {
+            screens('flight');
+            Sound.play('flight');
+          }
           else { Sound.play('level');dialog('level'); }
         }
+      } else if(mode==='flight' && age>=Scene.flightDuration) {
+        dialog('level');
       } else if(mode==='sleep' && age>2.25) {
         Sound.play('over');
         dialog('results');
       }
     }
     if(mode==='menu'||mode==='records')Scene.menu(clock,Game.isSpecial(input.value));
-    else Scene.track(state,clock,mode,age,special,effects);
+    else {
+      Scene.track(state,clock,mode,age,special,effects);
+      if(mode==='level' && state.level===Game.FLIGHT_LEVEL) {
+        const hero=$('flight-hero'), ctx=hero.getContext('2d');
+        ctx.clearRect(0,0,hero.width,hero.height);
+        ctx.drawImage(Corgi.pilot(0,clock,special,false,true),0,0);
+      }
+    }
     requestAnimationFrame(frame);
   }
   resize();

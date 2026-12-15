@@ -1,6 +1,6 @@
 'use strict';
 const prefix='korgi-run-'+self.registration.scope+'-';
-const cacheName=prefix+'2-e1cd8f6ffa53a4ec';
+const cacheName=prefix+'3-bfc34ac180f153e2';
 const home=new URL('index.html',self.registration.scope).href;
 const files=[home,'./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',event=>{
