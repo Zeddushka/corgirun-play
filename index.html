@@ -364,7 +364,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i>Играть</button>
     </form>
-    <small id="version" data-build="3-bfc34ac180f153e2">Версия 1.0.3</small>
+    <small id="version" data-build="4-f165e32fb90778fa">Версия 1.0.4</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -2355,6 +2355,59 @@ const Scene = (function () {
   return {size,menu,track,hitDuration,biteDuration,flightDuration};
 })();
 
+// The worker changes with every release. Only a new worker downloads the game.
+function watchForUpdates(offline,onBuild) {
+  'use strict';
+  const sw=navigator.serviceWorker;
+  const failed='Не удалось сохранить игру для запуска без сети';
+  let registration, checking=false;
+
+  function readBuild() {
+    if(sw.controller)sw.controller.postMessage('korgi:version');
+  }
+  sw.addEventListener('message',event=>{
+    if(event.source===sw.controller && event.data && event.data.type==='korgi:version') {
+      onBuild(event.data.build);
+    }
+  });
+  sw.addEventListener('controllerchange',readBuild);
+  sw.ready.then(()=>{
+    offline.textContent='Игра доступна офлайн';
+    readBuild();
+  });
+
+  async function check() {
+    if(document.hidden)return;
+    // Another tab may already have activated a new build while we were asleep.
+    readBuild();
+    if(checking || navigator.onLine===false)return;
+    checking=true;
+    try {
+      if(!registration || (!registration.active && !registration.installing && !registration.waiting)) {
+        const first=!sw.controller;
+        registration=await sw.register('./sw.js',{updateViaCache:'none'});
+        const worker=registration.installing;
+        if(first && worker)worker.addEventListener('statechange',()=>{
+          if(worker.state==='redundant' && !registration.active)offline.textContent=failed;
+        });
+        if(first)return;
+      }
+      if(!registration.installing && !registration.waiting)await registration.update();
+    } catch (error) {
+      // A dropped connection does not invalidate an already installed copy.
+      if(!sw.controller && !registration?.active)offline.textContent=failed;
+    } finally {
+      checking=false;
+    }
+  }
+
+  window.addEventListener('online',check);
+  window.addEventListener('pageshow',event=>{if(event.persisted)check();});
+  document.addEventListener('visibilitychange',check);
+  setInterval(check,60000);
+  check();
+}
+
 (function () {
   'use strict';
   const Game=window.KorgiGame, Sound=window.KorgiSound;
@@ -2385,6 +2438,19 @@ const Scene = (function () {
   let top=readScores(), rank=0, player='', special=false, enabled=true;
   let mode='menu', state, age=0, clock=0, last=0, width, jumped=false;
   const effects={hurt:0,bite:0,points:[]};
+  const build=$('version').dataset.build;
+  const reloadKey='korgi.reload.'+location.pathname;
+  let pendingBuild, triedBuild, reloading=false;
+
+  function applyUpdate() {
+    if(!pendingBuild || pendingBuild===triedBuild || reloading || document.hidden ||
+       mode!=='menu' || document.activeElement===input)return;
+    reloading=true;
+    try {
+      sessionStorage.setItem(reloadKey,JSON.stringify({target:pendingBuild,name:input.value,enabled}));
+    } catch (error) { /* Reload also works when storage is disabled. */ }
+    location.reload();
+  }
 
   function resize() {
     $('stage').style.height=window.innerHeight+'px';
@@ -2408,7 +2474,8 @@ const Scene = (function () {
     window.visualViewport.addEventListener('scroll',keyboard);
   }
   input.addEventListener('focus',keyboard);
-  input.addEventListener('blur',()=>setTimeout(keyboard,250));
+  // Give a tap on Play time to submit the form before considering a reload.
+  input.addEventListener('blur',()=>setTimeout(()=>{keyboard();applyUpdate();},250));
   input.addEventListener('input',()=>{
     $('field').classList.remove('invalid');
     input.removeAttribute('aria-invalid');
@@ -2446,6 +2513,7 @@ const Scene = (function () {
     hidden('pause',!running);
     hidden('hint',!running||jumped||state.distance>180);
     hidden('shade',true);
+    if(menu)applyUpdate();
   }
   function showScores(place) {
     const list=$('rows');
@@ -2556,12 +2624,15 @@ const Scene = (function () {
   $('back').addEventListener('click',()=>screens('menu'));
   $('pause').addEventListener('click',pause);
   $('records').addEventListener('click',()=>dialog('records'));
-  $('audio').addEventListener('click',()=>{
-    enabled=!enabled;
+  function setSound(on) {
+    enabled=on;
     Sound.setEnabled(enabled);
-    if(enabled)Sound.play('click');
     icon($('audio').firstElementChild,enabled?'speaker':'mute');
     $('audio').setAttribute('aria-label',enabled?'Выключить звук':'Включить звук');
+  }
+  $('audio').addEventListener('click',()=>{
+    setSound(!enabled);
+    if(enabled)Sound.play('click');
   });
   world.addEventListener('pointerdown',event=>{
     if(event.isPrimary && event.button===0)jump();
@@ -2651,18 +2722,22 @@ const Scene = (function () {
     link.href='./manifest.webmanifest';
     document.head.appendChild(link);
     if('serviceWorker' in navigator) {
+      try {
+        const saved=JSON.parse(sessionStorage.getItem(reloadKey));
+        if(saved) {
+          sessionStorage.removeItem(reloadKey);
+          // Avoid a reload loop if the browser handed back the old document.
+          triedBuild=saved.target;
+          if(typeof saved.name==='string')input.value=saved.name;
+          if(saved.enabled===false)setSound(false);
+        }
+      } catch (error) { /* Storage is optional. */ }
       offline.textContent='Сохраняем игру для запуска без сети…';
-      navigator.serviceWorker.register('./sw.js').then(registration=>{
-        const worker=registration.installing;
-        if(worker)worker.addEventListener('statechange',()=>{
-          if(worker.state==='redundant' && !registration.active)
-            offline.textContent='Не удалось сохранить игру для запуска без сети';
-        });
-        return navigator.serviceWorker.ready;
-      }).then(()=>{
-        offline.textContent='Игра доступна офлайн';
-      }).catch(()=>{
-        offline.textContent='Не удалось сохранить игру для запуска без сети';
+      watchForUpdates(offline,next=>{
+        // The first installation also fires controllerchange. Only a newer
+        // deployed revision should replace the page in this tab.
+        pendingBuild=parseInt(next,10)>parseInt(build,10)?next:null;
+        applyUpdate();
       });
     } else offline.textContent='Офлайн-установка недоступна';
   } else offline.textContent='Игра доступна офлайн';
