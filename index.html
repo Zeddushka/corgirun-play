@@ -297,6 +297,9 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   font-size: .9em;
 }
 .flight h1 { color: #245386 }
+#shade.high { background: #10193c66 }
+.high #reward .stat { margin-block: .34em }
+.high #flight-tip { margin-bottom: .56em }
 .jetpack h1 { font-size: 1.16em; color: #a53d1e }
 #jetpack-tip { margin: .75em auto 0; line-height: 1.28; color: var(--warm) }
 #jetpack-tip strong { display: block; margin-top: .6em; color: #245386; font-size: .9em }
@@ -416,6 +419,14 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   #shade:not(.flight):not(.results) { padding-right: var(--size) }
   .flight #panel { font-size: min(calc(4.7 * var(--vh)), 19px) }
 }
+@media (orientation: landscape) and (max-height: 525px) {
+  .high #panel { font-size: min(calc(4.5 * var(--vh)), 3.65vw, 19px); padding: .8em 1em .45em }
+  .high #back { margin-top: .5em }
+}
+@media (orientation: portrait) and (max-height: 640px) {
+  .high #panel { font-size: min(calc(3.3 * var(--vh)), 5.3vw); padding: .82em 1em .65em }
+  .high #action { margin-top: .55em }
+}
 </style>
 </head>
 <body>
@@ -429,7 +440,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i>Играть</button>
     </form>
-    <small id="version" data-build="13-9a14e0f2e8209f73">Версия 1.0.13</small>
+    <small id="version" data-build="14-3646be4ce17db560">Версия 1.0.14</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -452,15 +463,15 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         <h1 id="heading"></h1>
         <div id="jetpack-tip" hidden>
           С ранцем корги ничего не боится!
-          <strong>Двойная скорость и защита от урона на <span id="jetpack-time"></span>.</strong>
-          <small><span id="jetpack-extra"></span> за каждый уровень</small>
+          <strong>Скорость <span id="jetpack-factor"></span> и защита от урона на <span id="jetpack-time"></span>.</strong>
+          <small id="jetpack-more"><span id="jetpack-extra"></span> <span id="jetpack-rule"></span></small>
         </div>
         <div id="reward" hidden>
           <div id="flight-tip" hidden></div>
           <div class="stat"><i data-icon="bowl"></i>Сытость <b>+1</b></div>
           <div class="stat"><i data-icon="heart"></i>Здоровье <b>+1</b></div>
           <div class="stat"><i data-icon="shoe"></i>Скорость <b id="speed-gain">+67</b></div>
-          <div class="stat" id="jetpack-reward" hidden><i data-icon="jetpack"></i>Ранец <b id="jetpack-gain"></b></div>
+          <div class="stat" id="jetpack-reward" hidden><i data-icon="jetpack"></i><span id="jetpack-label"></span> <b id="jetpack-gain"></b></div>
         </div>
         <div id="table" hidden>
           <h2>Топ-3</h2>
@@ -497,13 +508,33 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   const JETPACK_LEVEL = 13;
   const JETPACK_DURATION = 3;
   const JETPACK_GAIN = 0.5;
+  const SKY_LEVEL = 17;
+  const SPACE_LEVEL = 22;
+  const COMBAT_LEVEL = 25;
+  const COMBAT_NOSE = 29;
+  const COMBAT_LEAD = 1.30;
+  const COMBAT_GAP = 1.10;
 
   function speedLimit(level) {
     return FIRST_LEVEL_LIMIT + (level - 1) * LEVEL_SPEED_GAIN;
   }
 
   function jetpackDuration(level) {
-    return JETPACK_DURATION + Math.max(0, level - JETPACK_LEVEL) * JETPACK_GAIN;
+    return JETPACK_DURATION + Math.max(0, Math.min(level, SKY_LEVEL) - JETPACK_LEVEL) * JETPACK_GAIN;
+  }
+
+  function jetpackMultiplier(level) {
+    return (20 + Math.min(10, Math.max(0, level - SKY_LEVEL))) / 10;
+  }
+
+  function shotInterval(level) {
+    return .30 * speedLimit(COMBAT_LEVEL) / speedLimit(Math.max(COMBAT_LEVEL, level));
+  }
+
+  // The visible part of a combat lane always takes 1.3 s at cruising speed.
+  // Convert only the screen positions; distance and points stay in world units.
+  function combatSpeed(state) {
+    return (state.width - state.x - COMBAT_NOSE) / COMBAT_LEAD;
   }
 
   function maxCount(level) {
@@ -538,7 +569,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       status: 'running',
       x: 0, y: 0, vy: 0, speed: START_SPEED, maxSpeed: FIRST_LEVEL_LIMIT, distance: 0,
       lane: 0, flightIntro: null,
-      jetpack: 0, jetpackDuration: 0, jetpackSeen: false, untilJetpack: null,
+      jetpack: 0, jetpackDuration: 0, jetpackMultiplier: 2, jetpackSeen: false, untilJetpack: null,
+      bolts: [], bursts: [], shotDelay: 0,
       hp: 3, max: 3, food: 0, level: 1, score: 0, lastPoints: 0,
       items: [], rng, poopsUntilTreat: 1, treatsPlaced: 0
     };
@@ -591,15 +623,60 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       state.untilJetpack--;
       return false;
     }
-    // At double speed each gap lasts at least half the usual time. Counting
-    // intervening objects leaves one more gap before the next pickup.
-    const min = Math.max(12, Math.ceil(2 * jetpackDuration(state.level) / FLIGHT_GAP_TIME));
+    // Paired objects in combat share one time slot, including for this cooldown.
+    const gap = state.level >= COMBAT_LEVEL ? COMBAT_GAP : FLIGHT_GAP_TIME;
+    const min = Math.max(12, Math.ceil(jetpackMultiplier(state.level) * jetpackDuration(state.level) / gap));
     const max = min < 20 ? 20 : min + 2;
     state.untilJetpack = min + Math.floor(state.rng() * (max - min + 1));
     return true;
   }
 
+  function scheduleTreat(state) {
+    state.treatsPlaced++;
+    state.poopsUntilTreat = state.treatsPlaced <= 2 || state.rng() < 0.66 ? 2 : 3;
+  }
+
+  function placeShip(state, x, lane, count) {
+    state.items.push({ type: 'poop', lane, count, hp: count, x, hit: false, flash: 0 });
+  }
+
+  function beginCombat(state) {
+    // Start the lesson with a single target just offscreen, including when a
+    // wide display had already queued a whole row of asteroids.
+    state.items.length = 0;
+    placeShip(state, state.width + .12 * combatSpeed(state), state.lane, 1);
+    state.poopsUntilTreat = 1;
+    if (state.jetpack > 0) {
+      state.untilJetpack = Math.max(state.untilJetpack, Math.ceil(state.jetpack * state.jetpackMultiplier / COMBAT_GAP));
+    }
+  }
+
+  function fillCombat(state) {
+    const items = state.items;
+    while (!items.length || items[items.length - 1].x < state.width + 24) {
+      const last = items[items.length - 1];
+      const extra = !last ? 0 : last.type === 'jetpack' ? .35 : last.count === 3 ? .24 : 0;
+      const x = last ? last.x + (COMBAT_GAP + extra + state.rng() * .10) * combatSpeed(state)
+        : state.width + .12 * combatSpeed(state);
+      let lane = chooseLane(state, false);
+      if (nextIsJetpack(state)) {
+        items.push({ type: 'jetpack', x, lane, count: 1, hit: false });
+        continue;
+      }
+      if (state.poopsUntilTreat > 0) {
+        placeShip(state, x, lane, hazardCount(state, last));
+        state.poopsUntilTreat--;
+        // Sometimes bring the next meal forward onto the opposite lane.
+        if (state.poopsUntilTreat || state.rng() >= .4) continue;
+        lane = 1 - lane;
+      }
+      items.push({ type: 'treat', x, lane, count: treatCount(state), hit: false });
+      scheduleTreat(state);
+    }
+  }
+
   function fillTrack(state) {
+    if (state.level >= COMBAT_LEVEL) return fillCombat(state);
     const items = state.items;
     while (!items.length || items[items.length - 1].x < state.width + 24) {
       const pack = nextIsJetpack(state);
@@ -613,21 +690,25 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         : state.x + 215;
       const item = { type, lane: chooseLane(state, treat), count, x: approach, hit: false };
       if (type === 'poop' && count > 1) item.x += extraRadius(item) + 32;
-      if (treat) {
-        state.treatsPlaced++;
-        state.poopsUntilTreat = state.treatsPlaced <= 2 || state.rng() < 0.66 ? 2 : 3;
-      } else if (!pack) {
-        state.poopsUntilTreat--;
-      }
+      if (treat) scheduleTreat(state);
+      else if (!pack) state.poopsUntilTreat--;
       items.push(item);
     }
   }
 
   function resize(state, width) {
+    const previous = state.width;
     state.width = Number.isFinite(width) ? Math.max(200, width) : 320;
     const x = Math.max(state.level >= FLIGHT_LEVEL ? 55 : 48, Math.round(state.width * 0.22));
     // Rotation should leave the time to the next collision unchanged.
-    for (const item of state.items) item.x += x - state.x;
+    if (state.level >= COMBAT_LEVEL) {
+      const ratio = (state.width - x - COMBAT_NOSE) / (previous - state.x - COMBAT_NOSE);
+      const remap = item => { item.x = x + COMBAT_NOSE + (item.x - state.x - COMBAT_NOSE) * ratio; };
+      state.items.forEach(remap);
+      state.bursts.forEach(remap);
+    } else {
+      for (const item of state.items) item.x += x - state.x;
+    }
     state.x = x;
     fillTrack(state);
   }
@@ -643,15 +724,89 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     return true;
   }
 
+  function destroyShip(state, item, events) {
+    item.hit = true;
+    item.hp = 0;
+    const points = (item.count || 1) * 10;
+    state.score += points;
+    state.bursts.push({ x: item.x, lane: item.lane, points, life: .7 });
+    events.push('kill');
+  }
+
+  // Remaining protected travel accounts for acceleration up to the speed cap.
+  // A ship just beyond this point must be targetable before the boost expires.
+  function ramReach(state, seconds) {
+    const accelerating = Math.min(seconds, (state.maxSpeed - state.speed) / ACCELERATION);
+    const distance = (state.speed + ACCELERATION * accelerating / 2) * accelerating
+      + state.maxSpeed * (seconds - accelerating);
+    return distance * state.jetpackMultiplier * combatSpeed(state) / state.maxSpeed;
+  }
+
+  function combat(state, dt, lane, events) {
+    const nose = state.x + COMBAT_NOSE;
+    for (let i = state.bursts.length - 1; i >= 0; i--) {
+      if ((state.bursts[i].life -= dt) <= 0) state.bursts.splice(i, 1);
+    }
+    for (const item of state.items) {
+      if (item.type !== 'poop') continue;
+      if (item.hp == null) item.hp = item.count || 1;
+      if (item.flash) item.flash = Math.max(0, item.flash - dt);
+    }
+    // A fired bolt keeps its original target across lane changes. It cannot
+    // score a late hit on a ship that has already reached the dog.
+    for (let i = state.bolts.length - 1; i >= 0; i--) {
+      const bolt = state.bolts[i];
+      const item = bolt.target;
+      bolt.life += dt;
+      if (!item.hit && item.x > nose && bolt.life < bolt.duration) continue;
+      state.bolts.splice(i, 1);
+      item.pending--;
+      if (item.hit || item.x <= nose) continue;
+      item.hp--;
+      if (item.hp === 0) destroyShip(state, item, events);
+      else {
+        item.flash = .11;
+        state.bursts.push({ x: item.x, lane: item.lane, points: 0, life: .22 });
+        events.push('strike');
+      }
+    }
+    // Resolve each slot once, even if a tap changes lanes beside a pair.
+    for (const item of state.items) {
+      if (item.hit || item.passed || item.x > nose + 1e-9) continue;
+      item.passed = true;
+      if ((item.lane || 0) === lane) contact(state, item, events);
+    }
+    state.shotDelay = Math.max(0, state.shotDelay - dt);
+    if (state.status !== 'running' || state.jetpack > .75 || state.shotDelay > 1e-9) return;
+    for (const target of state.items) {
+      if (target.x > state.width) break;
+      if (target.hit || target.passed || target.type !== 'poop' || (target.lane || 0) !== lane) continue;
+      // The motion for this tick has already happened, while the pack's timer
+      // is decremented at the end of the tick. Keep ramming until that boundary.
+      if (state.jetpack > 0 && target.x - nose <= ramReach(state, state.jetpack - dt) + 1e-9) return;
+      if ((target.pending || 0) >= target.hp) return;
+      target.pending = (target.pending || 0) + 1;
+      const duration = .065 + .085 * (target.x - nose) / (state.width - nose);
+      state.bolts.push({ target, y: state.y, life: 0, duration });
+      state.shotDelay = shotInterval(state.level) / (state.jetpack > 0 ? state.jetpackMultiplier : 1);
+      events.push('shot');
+      return;
+    }
+  }
+
   function contact(state, item, events) {
     item.hit = true;
     // Ignore the entire obstacle, including any part still under the dog
     // when the fuel runs out. No score penalty, whine or vibration.
-    if (item.type === 'poop' && state.jetpack > 0) return;
+    if (item.type === 'poop' && state.jetpack > 0) {
+      if (state.level >= COMBAT_LEVEL) destroyShip(state, item, events);
+      return;
+    }
     events.push(item.type);
     if (item.type === 'jetpack') {
       // Capture the charge at pickup. Level-ups improve the next pack only.
       state.jetpackDuration = jetpackDuration(state.level);
+      state.jetpackMultiplier = jetpackMultiplier(state.level);
       state.jetpack = state.jetpackDuration;
       if (!state.jetpackSeen) {
         state.jetpackSeen = true;
@@ -659,8 +814,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       }
       return;
     }
-    const count = item.count || 1;
     const damage = item.type === 'poop';
+    const count = damage && state.level >= COMBAT_LEVEL ? item.hp : item.count || 1;
     state.lastPoints = (damage ? -5 : 20) * count;
     state.score = Math.max(0, state.score + state.lastPoints);
     if (damage) {
@@ -693,7 +848,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     const speed = Math.min(state.maxSpeed, state.speed + ACCELERATION * dt);
     // Keep the normal acceleration curve and the level-up speed independent
     // of the temporary multiplier. Distance points follow the actual movement.
-    const dx = (state.speed + speed) * dt / 2 * (boosted ? 2 : 1);
+    const dx = (state.speed + speed) * dt / 2 * (boosted ? state.jetpackMultiplier : 1);
     state.speed = speed;
     const before = state.distance;
     state.distance += dx;
@@ -715,14 +870,24 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     // Tiny rounding differences across frame rates shouldn't change a hit.
     const midpoint = FLIGHT_HEIGHT / 2;
     const inAir = Math.abs(state.y - midpoint) < 1e-9 ? Boolean(state.lane) : state.y > midpoint;
-    for (const item of state.items) {
-      item.x -= dx;
-      const pickup = item.type !== 'poop';
-      const touching = pilot ? inAir === Boolean(item.lane)
-        : state.y < (pickup ? 17 : 11);
-      const reach = pickup ? 22 : item.lane ? 22 + extraRadius(item) / 4 : 18 + extraRadius(item);
-      if (!item.hit && touching && Math.abs(state.x - item.x) < reach) {
-        contact(state, item, events);
+    if (state.level >= COMBAT_LEVEL) {
+      const scroll = dx * combatSpeed(state) / state.maxSpeed;
+      for (const item of state.items) item.x -= scroll;
+      combat(state, dt, inAir ? 1 : 0, events);
+    } else {
+      for (const item of state.items) {
+        item.x -= dx;
+        const pickup = item.type !== 'poop';
+        const touching = pilot ? inAir === Boolean(item.lane)
+          : state.y < (pickup ? 17 : 11);
+        const reach = pickup ? 22 : item.lane ? 22 + extraRadius(item) / 4 : 18 + extraRadius(item);
+        if (!item.hit && touching && Math.abs(state.x - item.x) < reach) {
+          contact(state, item, events);
+          if (state.level === COMBAT_LEVEL) {
+            beginCombat(state);
+            break;
+          }
+        }
       }
     }
     if (boosted) {
@@ -788,7 +953,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   }
 
   const api = { create, resize, jump, step, resume, isSpecial, rank, PILE_SPACING, START_SPEED, SPEED_CEILING,
-    FLIGHT_LEVEL, FLIGHT_HEIGHT, JETPACK_LEVEL, JETPACK_DURATION, JETPACK_GAIN, jetpackDuration };
+    FLIGHT_LEVEL, FLIGHT_HEIGHT, JETPACK_LEVEL, JETPACK_DURATION, JETPACK_GAIN, jetpackDuration,
+    SKY_LEVEL, SPACE_LEVEL, COMBAT_LEVEL, jetpackMultiplier, shotInterval };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KorgiGame = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -930,6 +1096,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     click: () => notes([750], 0, 0.065, 0.09, -260),
     level: () => notes([523, 659, 784, 1047], 0.09, 0.33, 0.16),
     over: () => notes([523, 392, 330, 262], 0.15, 0.45, 0.14),
+    shot: () => notes([1047], 0, .11, .047, -740),
+    kill: () => notes([784, 1175], .055, .16, .08, 95),
     lick, flight, exhaust
   };
 
@@ -1331,10 +1499,10 @@ const Corgi = (function () {
     r(mauve,x+2,y-2,1,2);r(mauve,x+6,y-2,1,2);
   }
 
-  function portrait(t,special,happy,lick,pilot=false) {
+  function portrait(t,special,happy,lick,pilot=false,glasses=pilot) {
     const blink=happy||t%3.8>3.64, lip=Math.sin(t*7)>0?1:0;
     const wag=Math.round(Math.sin(t*8)), bob=Math.round(Math.sin(t*4));
-    return memo(['stand',blink,lip,wag,bob,special,lick,pilot],()=>{
+    return memo(['stand',blink,lip,wag,bob,special,lick,pilot,glasses],()=>{
       const body=sprite(68,68,paint=>{
         const {poly:p,oval:o,rect:r}=paint;
         forepaw(paint,37,56,true);
@@ -1375,7 +1543,7 @@ const Corgi = (function () {
         }
       },ink,1,1);
       const {stamp}=Pixels.painter(body);
-      stamp(portraitHead(blink,lip,lick,pilot),0,1+bob);
+      stamp(portraitHead(blink,lip,lick,glasses),0,1+bob);
       return body;
     });
   }
@@ -2649,15 +2817,968 @@ const Jetpack = (function () {
   return {pickup,dog};
 })();
 
+// The first high flight still looks down on the forest. Paint the scenery on
+// short repeating strips so the scrolling hills and treetops cost two stamps each.
+const Clouds = {
+  build(w,h) {
+    'use strict';
+    const {canvas,painter}=Pixels, sky=canvas(w,h);
+    const layers=[];
+    const scale=Math.min(1.34,h/288);
+    let seed=76275;
+    const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const range=(a,b)=>Math.round(a+random()*(b-a));
+    const {ctx,rect,oval,poly}=painter(sky);
+    const gradient=ctx.createLinearGradient(0,0,0,h*.84);
+    gradient.addColorStop(0,'#277cd9');
+    gradient.addColorStop(.28,'#46bef2');
+    gradient.addColorStop(.66,'#83e3f9');
+    gradient.addColorStop(.9,'#d7f6ec');
+    gradient.addColorStop(1,'#fffae4');
+    rect(gradient,0,0,w,h);
+
+    const sx=Math.round(w*.815),sy=Math.round(h*.195);
+    const radius=Math.round(Math.min(w*.079,h*.065)), halo=radius*5;
+    const glow=ctx.createRadialGradient(sx,sy,radius,sx,sy,halo);
+    glow.addColorStop(0,'#fff789ec');glow.addColorStop(.24,'#fffaab70');
+    glow.addColorStop(.57,'#fffccd31');glow.addColorStop(1,'#fffddb00');
+    rect(glow,sx-halo,sy-halo,halo*2,halo*2);
+    const rays=ctx.createRadialGradient(sx,sy,radius,sx,sy,8*radius);
+    rays.addColorStop(0,'#fffec530');rays.addColorStop(1,'#fffec500');
+    for(let i=0;i<18;i++) {
+      const a=i*Math.PI/9+.08, b=a+(i%2 ? .05 : .18);
+      const len=range(7*radius,8*radius);
+      poly(rays,[sx,sy,sx+Math.cos(a)*len,sy+Math.sin(a)*len,
+                        sx+Math.cos(b)*len,sy+Math.sin(b)*len]);
+    }
+    for(let i=0;i<12;i++){
+      const a=i*Math.PI/6, dx=Math.cos(a),dy=Math.sin(a);
+      const near=radius+4,far=near+range(3,8);
+      for(let j=near;j<far;j++)rect('#fff8b6',sx+dx*j-1,sy+dy*j-1,2,2);
+    }
+    for(const [delta,c] of [[2,'#ffe579'],[0,'#ffed86'],[-2,'#fff9b0'],[-4,'#ffffe4']]) {
+      const d=radius+delta;
+      oval(c,sx-d,sy-d-(delta<0?1:0),d*2,d*2);
+    }
+
+    // Draw beyond both ends, then wrap the overhang onto the opposite edge.
+    function layer(speed,minWidth,top,bottom,margin,draw){
+      const width=Math.max(w,minWidth), y=Math.floor(h*top),height=Math.ceil(h*bottom)-y;
+      const strip=canvas(width+2*margin,height), pen=painter(strip);
+      pen.ctx.translate(margin,-y);
+      draw(pen,width);
+      const tile=canvas(width,height), out=painter(tile);
+      out.stamp(strip,-margin,0);
+      if(margin){
+        out.stamp(strip,-margin-width,0);
+        out.stamp(strip,width-margin,0);
+      }
+      layers.push({tile,y,speed});
+    }
+
+    const cloudWhite=['#8cd4ed','#b2eafa','#e4fbff','#fffef0'];
+    const cloudBlue=['#92dcf4','#abecfa','#ccf5fb','#ebffff'];
+    function cloud({rect:r,oval:o},x,y,size,palette){
+      const [shadow,base,light,sun]=palette;
+      const puff=(color,dx,dy,a,b)=>o(color,x+(dx-a)*size,y+(dy-b)*size,
+        Math.round(a*2*size),Math.max(1,Math.round(b*2*size)));
+      const peak=range(-10,10);
+      const lobes=[[-32,-3,10],[-21,-8,12],[peak,-12,range(12,21)],[22,-7,11],[32,-4,7]];
+      puff(shadow,0,-1,50,5);
+      for(const [u,v,a] of lobes){
+        puff(shadow,u,v,a,a*.84);
+        puff(base,u,v-2,a,a*.85);
+        puff(light,u+1,v-a*.33,a*.91,a*.71);
+        puff(sun,u+3,v-a*.49,a*.75,a*.55);
+      }
+      for(let i=0;i<14;i++){
+        const a=range(3,11),u=range(-43,40);
+        puff(i%3?base:light,u,-2-random()*3,a,a*.59);
+      }
+      puff(base,0,-1,49,3);
+      for(let i=0;i<12;i++){
+        const u=range(-57,39),v=range(-4,6);
+        r(v<0?light:shadow,x+u*size,y+v*size,range(4,23)*size,1);
+      }
+    }
+    layer(.085,640,.06,.65,95,(pen,width)=>{
+      for(let x=45;x<width;x+=range(133,192)){
+        cloud(pen,x,h*range(33,46)*.01,scale*range(54,88)*.01,cloudBlue);
+        cloud(pen,x+79,h*range(48,58)*.01,scale*range(39,70)*.01,cloudBlue);
+      }
+      for(let i=0;i<width/15;i++){
+        const x=range(0,width), y=range(.10*h,.54*h);
+        pen.rect('#e8ffff6b',x,y,range(4,32),1);
+      }
+    });
+
+    layer(.123,630,.49,.95,165,({poly:p,rect:r},width)=>{
+      const floor=Math.round(h*.88);
+      r('#89ced4',0,Math.round(.8*h),width,h);
+      for(let x=-10;x<width;x+=range(73,116)){
+        const height=range(.20*h,.29*h)+Math.round(.049*h*Math.cos(x*.037)),y=floor-height,d=range(85,139);
+        const ridge=(c,pts)=>p(c,pts.map((v,i)=>i%2?y+v*height:x+v*d));
+        ridge('#76b7d6',[-1,1,-.68,.46,-.46,.38,-.26,.15,-.16,.16,0,0,.4,.34,.52,.33,1,1]);
+        ridge('#8dd3e4',[0,0,.4,.34,.52,.33,1,1,-.13,1,.13,.47,.02,.35,.08,.23]);
+        ridge('#9fe4eb',[.52,.33,1,1,.57,.72,.68,.79,.53,.56,.58,.61]);
+        ridge('#65accc',[-.27,.16,-.32,.37,-.48,.5,-.51,.59,-.76,.86,-.46,.38]);
+        ridge('#8ad0e0',[-.16,.22,-.24,.4,-.23,.33,-.43,.57,-.35,.4]);
+        ridge('#a2e3ec',[.1,.19,.23,.37,.31,.39,.39,.53,.27,.46,.3,.53,.19,.4,.21,.48]);
+        ridge('#8ad0e0',[-.12,.28,-.04,.18,-.14,.42,-.19,.47,-.15,.36,-.22,.42]);
+        ridge('#c1eaf2',[-.46,.38,-.26,.15,-.16,.16,0,0,.4,.34,.22,.29,.16,.34,.1,.24,
+              .07,.27,-.01,.14,-.17,.29,-.19,.25,-.28,.33,-.26,.24]);
+        ridge('#f3fff6',[0,0,.4,.34,.25,.28,.16,.32,.1,.22,.07,.27,-.01,.14,-.09,.15]);
+      }
+    });
+    layer(.186,680,.08,.83,130,(pen,width)=>{
+      for(let x=0;x<width;x+=range(130,192)){
+        cloud(pen,x,h*range(66,78)*.01,scale*range(65,108)*.01,cloudWhite);
+        cloud(pen,x+67,h*range(56,74)*.01,scale*.4,cloudWhite);
+      }
+      for(let x=48;x<width;x+=range(225,300))
+        cloud(pen,x,h*range(23,28)*.01,scale*range(60,87)*.01,cloudWhite);
+    });
+
+    layer(.26,610,.65,1,24,({rect:r,poly:p,oval:o},width)=>{
+      for(let i=0;i<2;i++){
+        const c=i?'#3ca2a2':'#69bebc';
+        for(let x=0;x<width;x++){
+          const a=x/width*2*Math.PI;
+          const y=Math.round(h*(.793+i*.044+.024*Math.sin(3*a+i*2)+.012*Math.cos(a*7+i)));
+          r(c,x,y,1,h-y);
+          if(x%4===0){
+            const d=range(4,16);
+            p(c,[x-4,y+2,x,y-d,x+4,y+2]);
+            if(i)o(c,x-4,y-8,11,8);
+          }
+        }
+      }
+    });
+
+    // Clustered leaves, lit from above and the right, with a darker underside.
+    const forest=[['#13606b','#188479','#32a878','#64c779','#93db72'],
+                  ['#12535c','#187555','#299b50','#62bc43','#a5df4b'],
+                  ['#103f4b','#17614d','#238951','#3cac4c','#7bd244']];
+    function crown({rect:r,oval:o},x,y,d,colors){
+      for(let i=0;i<4;i++){
+        const cx=x+i*1.6,cy=y-i*d*.17,rad=Math.round(d*(1-i*.135)),c=colors[i];
+        o(c,cx-rad,cy-rad*.62,rad*2,Math.round(rad*1.3));
+        for(let j=0;j<rad*1.25;j++){
+          const a=j*5.03,b=range(2,Math.max(3,rad*.33));
+          o(c,cx+Math.sin(a)*rad-b,cy+Math.cos(a)*rad*.58-b*.67,b*2,Math.round(b*1.45));
+        }
+      }
+      for(let i=0;i<d*1.6;i++) {
+        const a=range(-d*.78,d*.88),b=range(-d*.84,d*.21);
+        const j=b>0?range(0,2):a>0&&b<-d*.45?range(3,4):range(1,3);
+        r(colors[j],x+a,y+b,3,2);r(colors[j],x+a+2,y+b-1,2,2);
+      }
+    }
+    for(let i=0;i<3;i++){
+      layer([.37,.59,.9][i],520,.73,1,60,(pen,width)=>{
+        const base=h*(.875+i*.067);
+        pen.rect(forest[i][0],0,base+6,width,h);
+        for(let x=0;x<width;x+=range(14,24)){
+          const y=base+Math.sin(x/width*6*Math.PI+i)*h*.019+range(-5,5);
+          const d=Math.round((range(14,19)+i*4)*scale);
+          crown(pen,x,y,d,forest[i]);
+        }
+      });
+    }
+    const flecks=Array.from({length:Math.round(w/19)},()=>({
+      x:random()*w,y:range(h*.14,h*.84),rate:.24+random()*.66
+    }));
+    return function draw(paint,distance,t,boost,reducedMotion){
+      paint.stamp(sky,0,0);
+      const offset=reducedMotion?distance*.18:distance;
+      for(const {tile,y,speed} of layers){
+        const left=Math.round(offset*speed)%tile.width;
+        paint.stamp(tile,-left,y);
+        if(left+w>tile.width)paint.stamp(tile,tile.width-left,y);
+      }
+      if(reducedMotion)return;
+      for(const f of flecks){
+        const x=((f.x-offset*f.rate)%w+w)%w, y=f.y+Math.sin(t+f.x)*3;
+        const streak=Math.round((boost?32:7)*f.rate);
+        paint.rect('#ffffff60',x,y,streak,1);
+        paint.rect('#ffffe7d4',x,y,2,1);
+      }
+    };
+  }
+};
+
+// Above the trees, both flight lanes use the same silhouettes.
+const Aviation = (function () {
+  'use strict';
+  const ink='#28203e', navy='#263865', metal='#5578a3', mist='#9abdda',
+    frost='#d4edff', white='#fffef1', glass='#45cfff', mint='#abfffa',
+    wine='#97213e', red='#ef3346', hot='#ff7953', rust='#b14921',
+    orange='#ff9221', gold='#ffcc28', sun='#fff29a';
+  const aircraft=[], lunches=[], pilots=[];
+
+  // Alternating long and foreshortened blades around the fixed nose cone.
+  function propeller({ctx,rect:r,oval:o},x,y,phase,size) {
+    ctx.save();ctx.translate(x,y);
+    const long=phase%2===0;
+    const d=long?size:Math.floor(size*.63);
+    o('#fffef16b',-2,-size,4,size*2+1);
+    for(const side of [-1,1]) {
+      ctx.save();ctx.scale(side,side);
+      r(navy,0,0,1,d);
+      r(metal,long?-1:0,2,2,d-2);
+      r(mist,long?-1:0,2,1,d-2);
+      r(phase<2?white:gold,long?-1:0,d-2,2,2);
+      ctx.restore();
+    }
+    o(ink,-2,-2,5,5);o(red,-2,-1,4,3);
+    r(hot,-2,-1,3,1);r(white,-1,-1,1,1);
+    ctx.restore();
+  }
+
+  function biplane(phase) {
+    return Pixels.sprite(34,23,paint=>{
+      const {rect:r,oval:o,poly:p}=paint;
+      // Rudder, struts, pilot's open cockpit and landing gear.
+      p(rust,[23,12,27,5,31,5,32,12,30,14]);
+      p(gold,[24,11,28,5,31,5,31,11]);
+      r(red,28,5,3,2);r(white,28,7,3,1);
+      r(ink,10,4,2,8);r(ink,18,4,2,8);
+      p(rust,[10,18,10,15,12,15,13,19,17,15,19,15,14,20]);
+      o(ink,10,17,6,5);r(mist,12,18,2,2);
+      o(ink,14,7,10,6);o(mint,14,7,5,5);r(white,15,8,2,1);
+      p(rust,[4,10,7,9,15,9,19,11,32,10,32,13,16,17,8,17,4,15]);
+      p(orange,[5,10,15,9,19,11,31,11,23,14,15,16,8,16,5,14]);
+      p(gold,[5,10,15,9,21,12,30,11,20,14,7,14]);
+      r(sun,8,10,7,1);r(rust,6,10,2,6);r(red,6,10,2,4);
+      r(red,25,11,7,2);r(sun,26,10,6,1);
+      for(const y of [2,15]) {
+        p(ink,[6,y+2,8,y-2,21,y-2,24,y+2,22,y+3,7,y+3]);
+        r(y===2?orange:rust,7,y+1,16,1);r(gold,8,y,14,1);r(sun,9,y-1,10,1);
+        r(red,8,y,2,2);r(white,11,y,6,1);
+      }
+      propeller(paint,3,12,phase,8);
+    },ink);
+  }
+
+  function monoplane(phase) {
+    return Pixels.sprite(44,26,paint=>{
+      const {rect:r,oval:o,poly:p}=paint;
+      p(wine,[15,10,23,2,30,2,25,12,15,13]);
+      p(red,[17,10,24,2,29,2,23,10]);
+      p(wine,[28,13,36,3,41,3,40,13,35,16]);
+      p(red,[30,12,36,3,41,3,39,12]);r(hot,36,3,5,1);
+      p(white,[33,9,36,6,40,6,39,8]);
+      p(metal,[4,13,9,11,15,6,22,6,29,11,41,11,41,14,22,19,10,19,5,17]);
+      p(white,[5,13,10,11,16,6,22,6,29,11,41,11,37,14,26,16,8,16]);
+      p(navy,[9,12,15,7,22,7,27,12]);
+      p(glass,[11,11,16,7,21,7,24,11]);r(mint,15,8,6,1);
+      r(ink,17,7,2,5);r(white,18,7,1,5);
+      p(wine,[4,13,26,13,36,11,41,11,40,14,22,18,9,18,4,16]);
+      p(red,[4,13,24,13,36,11,40,11,34,14,19,16,5,16]);
+      r(hot,6,13,9,1);r(white,7,15,6,1);
+      p(ink,[13,15,23,15,34,23,34,25,26,25,14,18]);
+      p(frost,[15,16,23,16,33,23,26,23]);
+      p(white,[17,16,22,16,31,22,27,22]);
+      r(red,26,22,7,2);r(hot,27,22,4,1);
+      r(wine,35,13,8,2);r(white,35,12,7,2);r(red,41,12,2,2);
+      propeller(paint,3,14,phase,10);
+    },ink);
+  }
+
+  function airliner(phase) {
+    return Pixels.sprite(52,30,paint=>{
+      const {rect:r,oval:o,poly:p}=paint;
+      const royal='#2752ce', blue='#4096ff';
+      p(navy,[15,8,28,2,37,2,30,11]);
+      p(mist,[19,7,29,2,36,2,30,9]);r(white,29,2,6,1);
+      p(royal,[32,13,43,1,49,1,47,14]);
+      p(blue,[34,13,43,1,48,1,41,12]);
+      p(white,[39,9,43,5,48,5,47,7]);r(gold,43,1,6,2);
+      // A plump, two-tone cabin with pilot windows and a row of portholes.
+      o(metal,1,6,39,19);
+      p(metal,[20,6,50,11,49,16,31,23,16,24]);
+      o(frost,1,6,38,17);o(white,2,6,36,14);
+      p(white,[19,6,49,11,49,15,34,18,22,19]);
+      p(navy,[3,13,8,9,15,9,13,14,3,14]);
+      p(glass,[5,12,9,9,14,9,12,12]);r(mint,9,9,4,1);
+      r(white,9,10,1,4);
+      for(let x=17;x<=37;x+=4) {
+        const y=x<29?10:11;
+        r(navy,x,y,3,4);r(glass,x,y,2,2);r(mint,x,y,1,1);
+      }
+      p(royal,[1,16,34,16,49,12,48,16,34,21,26,23,8,23,3,21]);
+      p(blue,[2,16,32,16,48,13,43,16,29,20,6,20,2,18]);
+      r(gold,2,16,32,2);r(sun,3,16,14,1);
+      p(navy,[36,14,50,12,51,15,41,17]);
+      p(frost,[38,14,50,13,50,15,41,16]);r(blue,48,13,3,2);
+      // Swept near wing and a turboprop with a blue engine cowling.
+      p(ink,[17,17,28,16,44,26,44,29,35,29,17,21]);
+      p(mist,[18,18,28,17,43,26,43,28,35,28,19,21]);
+      p(white,[19,18,28,17,42,26,36,26]);
+      p(blue,[33,25,41,25,43,26,43,28,36,28]);r(gold,37,26,6,1);
+      o(ink,17,19,15,9);o(royal,18,20,13,7);
+      o(blue,18,20,11,5);r(frost,21,20,6,1);r(white,21,21,3,1);
+      r(mist,19,20,2,7);r(white,19,21,1,4);
+      propeller(paint,17,23,phase,5);
+    },ink);
+  }
+
+  function plane(count,t) {
+    const phase=Math.floor(t*22)%4, key=count*4+phase;
+    if(!aircraft[key])aircraft[key]=[null,biplane,monoplane,airliner][count](phase);
+    return aircraft[key];
+  }
+
+  const balloon=Pixels.sprite(25,23,({ctx,rect:r,oval:o,poly:p})=>{
+    ctx.translate(12,0);
+    o(wine,-11,1,22,16);o(red,-11,1,21,14);
+    p(wine,[-10,12,11,12,5,18,4,21,-4,21,-6,17]);
+    p(red,[-10,11,9,11,3,18,-4,18]);
+    for(const d of [1,-1]) {
+      ctx.save();ctx.scale(d,1);
+      p(orange,[2,2,7,3,10,7,9,13,3,19,1,19,5,12,5,7]);
+      p(gold,[2,2,6,3,9,7,8,12,3,18,2,18,5,11,4,6]);
+      p(sun,[2,2,6,3,8,6,5,6]);
+      ctx.restore();
+    }
+    r(hot,-2,2,4,11);r(white,-2,3,3,2);r(sun,-7,6,2,3);
+    p(white,[-9,9,-3,11,3,11,9,9,8,12,3,14,-3,14,-8,12]);
+    r(sun,-2,12,4,2);r(wine,-3,17,6,2);
+    r(ink,-4,19,9,3);r(gold,-3,19,7,2);r(white,-2,19,3,1);
+  },ink);
+
+  function meal(count,t) {
+    const drift=Math.round(2*Math.sin(t*4)), key=count*5+drift+2;
+    if(!lunches[key])lunches[key]=Pixels.sprite(41,50,({stamp,poly:p})=>{
+      const icon=Treats.icon(count);
+      for(const d of [-1,1]) {
+        const x=20+drift+d*5, end=20+d*(count===1?4:9);
+        p(ink,[x-1,16,x+1,16,end+1,34,end-1,34]);
+        p(sun,[x-1,16,x,16,end,34,end-1,34]);
+      }
+      stamp(balloon,8+drift,0);
+      // All three portions centre on (20.5, 36) as the balloon sways.
+      stamp(icon,(41-icon.width)/2,36-icon.height/2);
+    });
+    return lunches[key];
+  }
+
+  function aviator(t,step,boosted,special) {
+    const wave=Math.round(Math.sin(step*Math.PI/3));
+    const base=boosted?Jetpack.dog(t,special):Corgi.pilot(0,t,special,false,true);
+    return Pixels.sprite(92,54,({ctx,rect:r,oval:o,poly:p,stamp})=>{
+      stamp(base,boosted?2:8,boosted?0:6);
+      ctx.translate(54,7+wave);
+      const dark='#48232a', leather='#87412a', tan='#c27239', seam='#ffc475';
+      // Leather cap with two ear openings. Keep the existing brass goggles.
+      p(dark,[-2,17,-2,11,1,9,5,11,7,10,9,4,12,2,18,2,24,6,27,11,25,13,16,10,10,14,8,19,4,23,0,22]);
+      p(leather,[-1,17,-1,12,1,10,5,12,8,10,10,5,13,3,18,3,23,6,26,11,17,9,9,14,7,19,4,22,0,21]);
+      p(tan,[10,8,11,5,13,3,18,3,22,6,24,9,19,7,15,7]);
+      p(seam,[8,12,14,8,20,8,25,11,17,10,12,12]);
+      r(dark,15,3,2,6);r(leather,15,3,1,6);
+      r(seam,12,5,1,1);r(seam,13,4,1,1);r(seam,17,4,2,1);
+      r(dark,10,9,3,1);r(dark,21,8,2,1);
+      r(dark,7,14,4,5);r(leather,7,15,4,3);r(seam,8,15,2,1);
+      o(dark,-3,12,13,13);o(leather,-2,13,11,11);
+      o(tan,-2,13,11,8);o(dark,0,14,8,9);o(rust,1,15,6,7);
+      o(gold,1,15,6,6);o(orange,2,16,4,4);r(sun,2,16,3,2);r(white,2,16,2,1);
+      r(seam,-1,16,1,3);r(seam,1,21,2,1);
+    });
+  }
+
+  function dog(t,boosted=false,special=false) {
+    const step=Math.floor(t*24)%12,key=step+(boosted?12:0)+(special?24:0);
+    return pilots[key] || (pilots[key]=aviator((step+.25)/24,step,boosted,special));
+  }
+  // The head moves independently of the cape. The memoized pose identifies
+  // both phases, so this cap can follow the ears without repainting per tick.
+  const faces=new WeakMap();
+  function portrait(t,special,happy,lick) {
+    const pose=Corgi.portrait(t,special,happy,lick,true);
+    if(!faces.has(pose))faces.set(pose,Pixels.sprite(68,68,({ctx,stamp,rect:r,oval:o,poly:p})=>{
+      stamp(pose,0,0);
+      ctx.translate(0,1+Math.round(Math.sin(t*4)));
+      const dark='#48232a', leather='#87412a', tan='#c27239', seam='#ffc475';
+      for(const d of [1,-1]) {
+        ctx.save();
+        if(d<0){ctx.translate(46,0);ctx.scale(-1,1);}
+        p(dark,[5,19,10,14,13,9,17,5,21,4,23,4,23,16,19,15,12,16,8,21]);
+        p(leather,[7,18,11,14,14,9,18,6,22,5,23,5,23,14,16,13,11,16]);
+        p(tan,[12,13,16,8,20,6,21,6,20,10,16,11]);
+        p(seam,[10,16,13,13,18,12,23,13,23,14,16,13]);
+        r(seam,15,10,1,1);r(seam,17,8,1,1);r(seam,19,7,1,1);
+        o(dark,0,17,10,13);o(leather,1,18,8,11);o(tan,1,18,7,8);
+        o(dark,2,19,6,9);o(gold,2,20,5,7);o(orange,3,21,4,5);
+        r(sun,3,21,2,2);r(white,3,21,1,1);
+        ctx.restore();
+      }
+      r(dark,21,5,4,8);r(tan,22,5,2,7);r(seam,22,5,1,3);
+    }));
+    return faces.get(pose);
+  }
+  return {plane,meal,dog,portrait};
+})();
+
+// Paint the nebula, planet and atmosphere once per viewport. Only the star
+// field moves during play. Its closest stars streak past when the pack fires.
+const SpaceBg = {
+  build(w,h) {
+    'use strict';
+    const {canvas,painter}=Pixels, image=canvas(w,h);
+    const {rect:r}=painter(image);
+    let seed=910230;
+    const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+    const noiseMap=new Float32Array(65536);
+    for(let i=0;i<noiseMap.length;i++)noiseMap[i]=rand();
+    const sample=(a,b)=>noiseMap[(a&255)+((b&255)<<8)];
+    function noise(x,y){
+      const i=Math.floor(x),j=Math.floor(y);
+      x-=i;y-=j;x*=x*(3-2*x);y*=y*(3-2*y);
+      return (1-y)*((1-x)*sample(i,j)+x*sample(i+1,j))+y*((1-x)*sample(i,j+1)+x*sample(i+1,j+1));
+    }
+    function cloud(x,y){
+      return .47*noise(x,y)+.26*noise(2.3*x,2.4*y)+.16*noise(5.5*x,5.3*y)+.08*noise(11*x,11*y)+.03*noise(22*x,22*y);
+    }
+    const violet=['#0c1035','#10113e','#131447','#191951','#211d5f','#2b216f','#39267c','#4f2e89','#603796','#824ca4','#9d62b4'];
+    const indigo=['#0a1336','#0e1641','#101b4d','#14225e','#1a296e','#1a347e','#224894','#2e5eac','#3c7cbd','#4baad3','#79cfe4'];
+    const size=Math.max(55,h*.29);
+    for(let y=0;y<h;y+=2)for(let x=0;x<w;x+=2){
+      const u=x/w,v=y/h;
+      const n=cloud(x/size+17,(y+x*.46)/size*1.35);
+      const band=Math.exp(-Math.pow((v+u*.44+.19*Math.sin(u*7)-.59)/.17,2));
+      const b=cloud((x+154)/size,1.8*(y-x*.27)/size);
+      const cyan=Math.exp(-Math.pow((v-u*.65-.23)/.17,2));
+      const a=3.2*n+band*Math.max(0,12*n-2.6);
+      const c=3*b+cyan*Math.max(0,10*b-2);
+      const level=Math.floor(Math.max(a,c)+.65*rand()+(v>.7?(v-.7)*12:0));
+      r((a>c?violet:indigo)[Math.min(10,level)],x,y,2,2);
+    }
+    // A small amber gas giant, seen from above its rings.
+    const cx=Math.round(w*(w<h ? .68 : .63)),cy=Math.round(h*.20),R=Math.round(Math.min(w*.083,h*.082));
+    const ring=(front)=>{
+      const rings=['#625791','#a077a1','#c389a1','#ecc69e','#95648d','#443974','#7d649b','#d7a09d'];
+      for(let x=-2*R;x<=2*R;x++) for(let y=-R;y<=R;y++){
+        const a=x*.97-y*.243, b=x*.243+y*.97;
+        if((b>=0)!==front) continue;
+        const rad=Math.sqrt(a*a+b*b*11)/R;
+        if(rad<1.26||rad>=1.97)continue;
+        const i=Math.floor((rad-1.26)*11);
+        if(i===5)continue;
+        const shade=front&&x>R*.6&&x<R*1.22 ? '#58437d':rings[i];
+        r(shade,cx+x,cy+y,1,1);
+      }
+    };
+    ring(false);
+    const planet=['#34326b','#563879','#784184','#aa4e86','#d36588','#e98785','#f8ae86','#ffdb9a'];
+    for(let x=-R;x<=R;x++)for(let y=-R;y<=R;y++){
+      const a=x/R,b=y/R,z=1-a*a-b*b;
+      if(z<0)continue;
+      const light=.63*Math.sqrt(z)-.69*a-.43*b;
+      const lat=(b+a*.24+.21*Math.sqrt(z));
+      const stripe=Math.sin(11*lat+noise(x*.22,y*.23))+.7*Math.cos(24*lat);
+      const i=Math.max(0,Math.min(7,Math.round(1.5+light*4.8+.77*stripe)));
+      r(z<.105 && a+b<0 ? '#ffe4ac' : planet[i],cx+x,cy+y,1,1);
+    }
+    ring(true);
+    // Earth's limb. Blue atmospheric bands are stepped across a shallow arc.
+    const limb=new Uint16Array(w);
+    const air=Math.max(8,Math.round(h*.044));
+    const glow=['#302f86','#334096','#3756b2','#3b70d3','#3699ee','#51ccfa','#a8f4ff','#f0ffff'];
+    const sea=['#0a1641','#102155','#143073','#1a4597','#1b59b4','#237bcd','#259be8','#69daf8'];
+    const land=['#16235a','#1a3270','#1b4580','#1c5d92','#217ca5','#24a9bc','#50caca','#8de9e6'];
+    const haze=['#26356b','#334e86','#42639c','#5183bb','#73a3d8','#9ac6ef','#b3def7','#e8faff'];
+    for(let x=0;x<w;x++){
+      const top=limb[x]=Math.round(h*(.847+.11*Math.pow((x/w-.55)*2,2)));
+      for(let i=0;i<air;i++)r(glow[Math.floor(7.99*Math.sqrt(i/(air-1)))],x,top-air+i,1,1);
+      for(let y=top;y<h;y++){
+        const dy=y-top,v=dy/(h*.155),U=x/size,V=Math.sqrt(v)*1.6;
+        const mass=cloud(U*1.28+36,V*1.27+18);
+        const wisps=cloud(U*1.53+58,V*3.35+.37*Math.sin(U*4)+19);
+        const val=Math.max(0,Math.min(7,Math.floor(7.7-8*Math.sqrt(v)+.62*rand())));
+        const islands=mass>.53;
+        let c=(wisps>.585?haze:islands?land:sea)[val];
+        if(v>.28&&islands&&mass<.59&&rand()>.976)c='#ffc47d';
+        if(!dy)c='#dcffff';
+        r(c,x,y,1,1);
+      }
+    }
+    const stars=Array.from({length:Math.round(w*h/488)},()=>{
+      const layer=rand();
+      return {x:rand()*w,y:Math.floor(rand()*h*.89),rate:.018+layer**3*.585,phase:rand()*6.28,layer,
+        color:['#7baff5','#c6abff','#98efff','#fffad8'][Math.floor(rand()*4)]};
+    });
+    return function draw(paint,distance,t,boost,reducedMotion){
+      paint.stamp(image,0,0);
+      const {rect,ctx}=paint;
+      const offset=reducedMotion?distance*.12:distance;
+      for(const s of stars){
+        const x=Math.floor(((s.x-offset*s.rate)%w+w)%w),y=s.y;
+        if(y>=limb[x]-air||(x-cx)**2+(y-cy)**2<(R+1)**2)continue;
+        const f=reducedMotion ? .6 : .5+.5*Math.sin(t*2.7+s.phase);
+        ctx.globalAlpha=.35+f*.42+s.layer*.2;
+        if(boost && !reducedMotion && s.layer>.74) {
+          ctx.globalAlpha*=.24;
+          rect(s.color,x,y,Math.round(4+s.rate*27),1);
+          ctx.globalAlpha*=2;
+          rect(s.color,x,y,Math.round(2+s.rate*9),1);
+          ctx.globalAlpha*=2;
+        }else if(s.layer>.94&&f>.45){
+          ctx.globalAlpha*=.52;
+          const arm=f>.9?2:1;
+          rect(s.color,x-arm,y,arm*2+1,1);rect(s.color,x,y-arm,1,arm*2+1);
+          ctx.globalAlpha=1;
+        }
+        rect(s.layer>.9?'#fffef1':s.color,x,y,1,1);
+      }
+      ctx.globalAlpha=1;
+    };
+  }
+};
+
+const SpaceItems = (function(){
+  'use strict';
+  const {sprite}=Pixels;
+  const ink='#18163e',white='#fffeec',ice='#bcfbff',sky='#66e6fd',sea='#2c90bf',blue='#24457a';
+  const frames=[],stones=[],food=[];
+  const hulls=[null,
+    ['#363d8c','#3869cf','#66acff','#c6efff'],
+    ['#532367','#aa389c','#f367d0','#ffc5ec'],
+    ['#86355c','#df4151','#ff8336','#ffe277']];
+  const lights=['#ffeb5b','#ff897c','#66ffff','#aaff57','#ffc8fe','#62efff'];
+  function ship(n,f){
+    const x=12+4*n,y=9+3*n,w=2*x,h=18+4*n;
+    const [shade,mid,lit,shine]=hulls[n];
+    const d=7+2*n;
+    return sprite(w,h,({ctx,rect:r,oval:o,poly:p})=>{
+      // Twin crescent fins and two outboard engines on the larger ships.
+      for(const sign of [-1,1]){
+        const side=a=>x+sign*a;
+        if(n>1){
+          p(shade,[side(x-2),y-6-n,side(x-5),y-6-n,side(x-10),y,side(x-4),y+3]);
+          p(lit,[side(x-2),y-6-n,side(x-5),y-6-n,side(x-9),y-2,side(x-4),y-4]);
+          r(shine,side(x-4)-1,y-6-n,3,2);
+        }
+        if(n===3){
+          const a=side(x-6);
+          o('#5253bc',a-4,y+1,8,7);
+          o(sky,a-3,y+4,6,4+(f%2));
+          r(white,a-1,y+5,2,2);
+          o(shade,a-4,y-8,8,13);
+          o(mid,a-4,y-8,7,10);
+          o(lit,a-4,y-8,7,7);
+          r(shine,a-2,y-7,4,2);
+          r(ice,a-2,y-3,4,1);
+        }
+      }
+      o('#312962',x-d,y,2*d,h-y-2);
+      o(shade,x-d+1,y+3,2*d-2,h-y-5);
+      o(mid,x-d+1,y+3,2*d-4,h-y-6);
+      o(blue,x-6,y+4,12,h-y-5);
+      o(sea,x-5,h-5,10,4);
+      o((f%2)?ice:sky,x-4,h-4,8,3);
+      r(white,x-2,h-4,4,2);
+      // Glass dome. The pilot has eyes looking left and two antennae.
+      ctx.save();ctx.beginPath();ctx.rect(0,0,w,y);ctx.clip();
+      o(blue,x-d-1,1,2*d+2,2*(y-3));
+      o(sky,x-d-1,1,2*d+2,2*(y-4));
+      o(sea,x-d,2,2*d,2*(y-4));
+      o('#3267ac',x-d+2,4,2*d-3,2*(y-5));
+      o('#243e7a',x-d+2,7,2*d-4,2*(y-6));
+      const a=5+n,b=y-a-1,T=1+Math.ceil(n/2);
+      for(const sign of [-1,1]){
+        const q=x+sign*(a-2);
+        r('#98ed44',q,b-T,1,T+2);
+        o('#eeff7e',q-1,b-T,3,2);
+      }
+      o(ink,x-a-1,b-1,2*a+2,a+5);
+      o('#37ad6a',x-a,b,2*a,a+4);
+      o('#a0ed3d',x-a,b,2*a-1,a+2);
+      r('#e7ff86',x-3,b,5,1);
+      const e=y-6;
+      for(const side of [-1,1]){
+        const at=x+side*(a-3)-2;
+        if(f===5 && side===1) r(ink,at,e+1,3,1);
+        else {
+          o(ink,at,e,n===3?4:3,4);
+          r(white,at+1,e,1,1);
+        }
+        r('#ff9561',at+side,e+4,2,1);
+      }
+      r(ink,x-1,y-3,2,1);
+      if(n===2)r(ink,x,y-4,1,1);
+      if(n===3){r(ink,x-2,y-4,1,1);r(ink,x+1,y-4,1,1)}
+      r(white,x-4,1,6,1);
+      r(ice,x-d+4,3,3,1);r(white,x-d+2,4,2,2);r(white,x-d+1,6,1,2);
+      r(ice,x+d-1,y-6,1,3);
+      ctx.restore();
+      // Saucer rim, raised flank highlights and running lights.
+      const k=n===3?7:5;
+      p(ink,[1,y+1, x-d-1,y-2, x+d+1,y-2, w-1,y+1, w-1,y+4,w-6,y+k,x-10,y+k,1,y+4]);
+      o(shade,1,y-1,w-2,k+1);
+      o(mid,1,y-1,w-2,k);
+      o(lit,2,y-1,w-4,Math.min(4,k));
+      r(shine,6,y-1,x-5,1);r(white,5,y,4,1);
+      r(ink,2,y+2,w-4,2);
+      const lightsCount=1+n*2;
+      for(let j=0;j<lightsCount;j++){
+        const px=Math.round(x+(j-n)*(x-6)/n);
+        const c=lights[(j+f)%6];
+        r(ink,px-2,y+1,4,4);
+        r(c,px-1,y+2,2,2);
+        r(white,px-1,y+2,1,1);
+      }
+    },ink);
+  }
+  function stone(n,f){
+    const w=[0,23,30,36][n],s=(w-2)/34;
+    const cols=['#402d59','#624676','#9f6682','#d99486','#ffc380','#fff0ad'];
+    return sprite(w,w,({rect,oval,poly})=>{
+      const scale=a=>Math.round(a*s)+1;
+      const shape=(c,pts)=>poly(cols[c],pts.map(scale));
+      const crater=(x,y,d)=>{
+        const px=scale(x),py=scale(y),z=Math.round(d*s);
+        oval(cols[4],px,py+1,z,z-1);
+        oval(cols[0],px,py,z,z-1);
+        oval(cols[1],px+1,py+2,z-2,z-3);
+        rect(cols[2],px+2,py+z-3,z-3,1);
+      };
+      shape(0,[0,13,5,5,14,0,23,1,30,6,31,11,34,16,33,23,26,32,14,34,9,31,4,31,1,24]);
+      shape(1,[0,13,5,5,14,0,23,1,30,6,31,11,33,17,29,25,23,30,13,30,7,27,3,29,1,24]);
+      shape(2,[0,13,5,5,14,0,23,1,30,6,30,12,25,15,28,21,24,25,13,28,5,25,1,20]);
+      shape(3,[0,13,5,5,14,0,23,1,29,6,22,6,16,17,11,17,7,23,1,20]);
+      shape(4,[0,13,5,5,14,0,23,1,15,4,9,7,3,15,1,20]);
+      shape(5,[3,8,14,0,20,1,12,3,6,8,2,13]);
+      shape(1,[25,16,28,11,30,7,31,12,33,16,31,22]);
+      shape(0,[1,24,5,24,11,30,5,30]);
+      crater(7,7,n===1?10:12);
+      crater(18,16,9);
+      if(n>1)crater(21,5,6);
+      if(n===3)crater(7,21,6);
+      rect(cols[1],scale(14),scale(21),2,2);
+      rect(cols[2],scale(25),scale(27),2,1);
+      rect(cols[3],scale(4),scale(17),2,2);
+      const spark=scale(5+f*2);
+      rect(cols[5],spark,scale(7-f),2,1);
+      rect('#f07662',scale(31),scale(17),1,3);
+    },ink);
+  }
+  function capsule(n){
+    return sprite(36,38,({rect:r,oval:o,poly:p,stamp})=>{
+      const glass=[1,12,7,5,29,5,35,12,35,27,29,34,7,34,1,27];
+      p('#3792ab',glass);
+      p('#175077',[2,12,8,6,28,6,34,12,34,26,28,32,8,32,2,26]);
+      p('#367db0',[2,12,8,6,28,6,32,10,4,26,2,24]);
+      r(sky,1,12,1,12);r(ice,34,16,1,7);
+      const icon=Treats.icon(n),s=Math.min(1,29/icon.width,23/icon.height);
+      stamp(icon,(36-icon.width*s)/2,(38-icon.height*s)/2,s);
+      for(const y of [2,31]) {
+        r(blue,6,y,24,5);r(blue,9,y-1,18,7);
+        r('#72a8e4',7,y,22,4);r(ice,8,y,20,2);
+        r(white,9,y,6,1);r(blue,11,y+2,2,1);r(blue,23,y+2,2,1);
+        r('#248c9e',15,y,6,4);r('#67ffcc',16,y,4,3);r(white,17,y,2,1);
+      }
+      r(ice,4,10,2,2);r(white,3,12,2,4);r(ice,3,18,1,2);
+      r(white,31,22,1,3);r(sky,29,26,2,1);
+    },ink);
+  }
+  return {
+    ufo(n,t=0){const f=Math.floor(t*7)%6,i=n*6+f;return frames[i]||(frames[i]=ship(n,f));},
+    rock(n,t=0){const f=Math.floor(t*4)%4,i=n*4+f;return stones[i]||(stones[i]=stone(n,f));},
+    meal(n){return food[n]||(food[n]=capsule(n));}
+  };
+})();
+
+const SpaceDog = (() => {
+  'use strict';
+  const frames = [];
+  const ink='#18204b', deep='#303671', steel='#617cb4', ice='#a4daef',
+    pale='#d5faff', white='#fffef4', aqua='#45e9ff', blue='#138aea',
+    wine='#ae234b', cherry='#f43f53';
+  function frame(t,step,boosted,special,armed) {
+    const wave=Math.round(Math.sin(step*Math.PI/3));
+    const base=boosted?Jetpack.dog(t,special):Corgi.pilot(0,t,special,false,true);
+    const bare=Corgi.pilot(0,t,false,false,true,0);
+    return Pixels.sprite(100,60,({ctx,rect:r,oval:o,poly:p,stamp})=>{
+      ctx.translate(26,11);
+      ctx.save();ctx.translate(0,wave);
+      // A bubble of dark blue glass behind the ears.
+      o(ink,25,-9,48,46);o('#278fc8',26,-8,46,44);o('#89efff',27,-7,44,42);
+      o('#16417e',28,-6,42,40);o('#17689f',29,-5,40,36);
+      o('#1c4d84',30,-3,38,34);
+      ctx.restore();
+      stamp(base,boosted?-20:-14,boosted?-6:0);
+      ctx.translate(0,wave);
+      // Replace the pilot lenses with the unobstructed face of the same pose.
+      ctx.drawImage(bare,46,10+wave,34,17,32,10,34,17);
+      // White pressure seal and headset, with a red starboard stripe.
+      p(ink,[27,12,30,11,34,14,35,23,39,28,47,32,56,33,60,34,57,37,48,38,42,37,34,33,29,25]);
+      p(steel,[28,13,32,13,34,23,38,28,45,32,56,34,57,36,49,37,42,36,35,32,30,25]);
+      p(white,[28,14,32,13,34,24,39,29,48,33,56,34,55,35,45,35,37,31,32,26]);
+      p(cherry,[31,24,35,27,42,32,47,34,43,34,36,30,32,27]);
+      if(special) {
+        p(wine,[28,20,36,31,45,36,54,36,50,40,43,40,34,36,27,27]);
+        p(cherry,[28,22,37,33,45,36,53,36,48,38,43,38,34,34,28,27]);
+        r('#ffb491',33,31,3,2);r('#ffd460',37,34,3,2);
+      }
+      o(ink,24,10,15,15);o(steel,25,11,13,13);o(pale,25,11,13,11);
+      o(white,26,11,11,8);o(ink,27,13,9,9);o(blue,28,14,7,7);
+      o(aqua,28,14,6,5);r(white,29,15,3,2);r(pale,30,19,3,1);
+      // Clear front of the visor. Keep the nose and the smile bright.
+      p('#82dbff17',[37,4,43,-1,56,-1,63,3,68,11,68,19,63,26,55,30,44,29,37,24]);
+      p('#8edaee44',[42,30,56,29,65,24,61,29,53,32]);
+      p('#a8f4ff99',[54,-4,60,-2,67,5,69,12,67,16,63,7,59,2]);
+      p(white,[47,-7,55,-7,60,-5,64,-2,64,0,60,-2,54,-4,47,-4]);
+      r(pale,42,-6,4,2);r(white,39,-5,3,2);
+      r(white,64,1,2,2);r(white,66,3,2,3);
+      r(white,69,9,2,6);r(pale,69,16,1,3);
+      r(pale,65,24,2,2);r(white,63,26,2,2);
+      // The light pod stays folded above the cape or pack until level 25.
+      if(!armed) {
+        ctx.translate(0,boosted?-3:8);
+        p(ink,[4,-3,8,-6,19,-6,23,-3,23,2,4,2]);
+        p(steel,[5,-2,8,-5,19,-5,22,-2,22,1,5,1]);
+        p(pale,[5,-2,8,-5,18,-5,20,-2]);
+        r(cherry,10,-5,3,5);r(white,10,-5,3,1);
+        r(ink,15,-3,5,3);r(aqua,16,-2,3,1);
+        return;
+      }
+      r(ink,10,-3,6,boosted?4:14);r(steel,11,-2,4,boosted?3:12);r(ice,11,-2,2,boosted?3:11);
+      if(!boosted){r(ink,7,8,12,4);r(steel,8,9,10,2);r(white,9,9,6,1);}
+      p(ink,[2,-7,6,-10,17,-10,20,-8,24,-8,24,-1,19,-1,17,1,6,1,2,-2]);
+      p(steel,[3,-6,6,-9,17,-9,21,-6,21,-3,16,0,6,0,3,-3]);
+      p(white,[3,-6,7,-9,17,-9,20,-7,18,-4,5,-4]);r(ice,5,-5,12,2);
+      r(wine,7,-9,3,9);r(cherry,7,-9,3,6);r('#ffb491',7,-9,3,2);
+      r(ink,12,-7,5,4);r(aqua,13,-6,3,2);r(white,13,-6,2,1);
+      r(deep,19,-7,4,6);r(ice,19,-7,4,2);r(steel,19,-5,4,2);
+      const pulse=step%6<3;
+      o('#64eaff44',20,-9,10,10);o(blue,22,-8,6,8);o(aqua,23,-7,5,6);
+      o(white,24,-6,3,4);if(pulse){r(white,22,-5,8,1);r(white,25,-8,1,8);}
+    });
+  }
+  function fly(time,boosted=false,special=false,armed=false) {
+    const step=Math.floor(time*24)%12,key=step+(boosted?12:0)+(special?24:0)+(armed?48:0);
+    return frames[key] || (frames[key]=frame((step+.25)/24,step,boosted,special,armed));
+  }
+  // Open visor, leaving the cheeks and the middle of the chin free to lick.
+  const faces=new WeakMap();
+  function portrait(t,special,happy,lick) {
+    const pose=Corgi.portrait(t,special,happy,lick,true,false);
+    if(!faces.has(pose))faces.set(pose,Pixels.sprite(68,68,({ctx,stamp,rect:r,oval:o,poly:p})=>{
+      stamp(pose,0,0);
+      ctx.translate(0,1+Math.round(Math.sin(t*4)));
+      for(const d of [1,-1]) {
+        ctx.save();
+        if(d<0){ctx.translate(46,0);ctx.scale(-1,1);}
+        // The tall ears stick out to either side of the crown.
+        p(ink,[9,8,14,3,20,1,23,1,23,10,19,10,14,12]);
+        p(steel,[10,8,15,4,20,2,23,2,23,9,18,9,14,11]);
+        p(pale,[10,8,15,4,20,2,23,2,23,6,16,7,12,10]);
+        p(white,[12,7,17,3,22,2,22,4,16,5]);
+        r(aqua,14,9,3,1);
+        p(ink,[0,14,3,12,7,18,6,28,8,33,13,38,19,41,19,44,12,43,5,37,0,28]);
+        p(steel,[1,15,3,14,6,18,5,29,8,35,13,39,18,42,18,43,12,42,6,37,1,28]);
+        p(pale,[2,16,3,15,5,18,4,29,7,35,16,42,11,40,4,33,2,27]);
+        r(white,4,29,2,3);r(aqua,6,34,2,2);
+        o(ink,0,17,10,13);o(steel,1,18,8,11);o(white,1,18,8,9);
+        o(ink,2,19,6,9);o(blue,2,20,5,7);o(aqua,2,20,5,5);
+        r(white,3,21,2,2);r(ice,4,26,2,1);
+        ctx.restore();
+      }
+      p(ink,[23,0,25,4,30,5,27,8,28,13,23,11,18,13,19,8,16,5,21,4]);
+      p('#ffb324',[23,2,25,5,28,6,26,8,26,11,23,9,20,11,20,8,18,6,21,5]);
+      p('#ffec7b',[23,2,25,6,28,6,24,7,23,9,21,7,18,6,21,5]);
+      r(white,22,5,2,2);
+    }));
+    return faces.get(pose);
+  }
+  return {fly,portrait};
+})();
+
+// The high-altitude stages share the same two lanes. All sprites are anchored
+// at the centre of their lane, regardless of the scenery or the dog's costume.
+const HighFlight=(()=>{
+  'use strict';
+  const {SKY_LEVEL,SPACE_LEVEL,COMBAT_LEVEL,FLIGHT_HEIGHT}=KorgiGame;
+  const titles={
+    [SKY_LEVEL]:'Выше облаков!',
+    [SPACE_LEVEL]:'В космос!',
+    [COMBAT_LEVEL]:'Автоогонь!'
+  };
+  const clamp=x=>Math.min(1,Math.max(0,x));
+  const ease=x=>x*x*(3-2*x);
+  function dog(level,t,boost,special) {
+    if(level>=SPACE_LEVEL)return SpaceDog.fly(t,boost,special,level>=COMBAT_LEVEL);
+    if(level>=SKY_LEVEL)return Aviation.dog(t,boost,special);
+    return boost?Jetpack.dog(t,special):Corgi.pilot(0,t,special,false,true);
+  }
+
+  function build(paint,k,forest,reducedMotion,star,text) {
+    const {ctx,stamp,rect:r,oval:o}=paint;
+    const {width:w,height:h}=ctx.canvas;
+    const laneY=lane=>h*(.65-.28*lane);
+    let clouds,space;
+    function background(level,distance,t,boost) {
+      let draw=forest.draw;
+      if(level>=SPACE_LEVEL)draw=space||(space=SpaceBg.build(w,h));
+      else if(level>=SKY_LEVEL)draw=clouds||(clouds=Clouds.build(w,h));
+      draw(paint,distance*k,t,boost,reducedMotion.matches);
+    }
+
+    function lights(n,hp,x,y,scale) {
+      for(let j=0;j<n;j++){
+        const left=x+(j*8-4*n)*scale;
+        r('#211435',left-scale,y-scale,9*scale,7*scale);
+        r(j<hp?'#ff5362':'#4b5072',left,y,7*scale,5*scale);
+        r(j<hp?'#ffce94':'#767fa7',left+scale,y,5*scale,scale);
+      }
+    }
+    function item(level,a,t) {
+      const still=reducedMotion.matches;
+      const n=a.count||1,food=a.type==='treat',pack=a.type==='jetpack';
+      const x=a.x*k,y=laneY(a.lane)+(still?0:1.75*k*Math.sin(t*4+a.lane));
+      const phase=still?0:t;
+      let icon,offset;
+      if(pack)icon=Jetpack.pickup(phase);
+      else if(level<SPACE_LEVEL){
+        icon=food?Aviation.meal(n,phase):Aviation.plane(n,phase);
+        if(food)offset=36;
+      }else if(food)icon=SpaceItems.meal(n);
+      else if(level<COMBAT_LEVEL) {
+        icon=SpaceItems.rock(n,phase);
+        // Keep the tumbling rock's outline crisp at each angle.
+        ctx.save();
+        ctx.translate(Math.round(x),Math.round(y));
+        if(!still)ctx.rotate(Math.floor((t+n)*9)*Math.PI/24*(a.lane?1:-1));
+        stamp(icon,-icon.width*k/2,-icon.height*k/2,k);
+        ctx.restore();
+        return;
+      }else{
+        icon=SpaceItems.ufo(n,phase);
+        lights(n,a.hp==null?n:a.hp,x,y-(icon.height/2+9)*k,k);
+      }
+      const shake=a.flash>0&&!still?Math.sin(phase*92)*2*k:0;
+      stamp(icon,x-icon.width*k/2+shake,y-(offset||icon.height/2)*k,k);
+      if(food||pack){
+        star(x+icon.width*.5*k,y-9*k,3,true);
+        star(x-icon.width*.5*k,y+6*k,2,false);
+      }
+    }
+
+    function pulse(x,y,scale) {
+      ctx.globalAlpha=.5;
+      r('#48a6ff',x-11*scale,y-2*scale,12*scale,4*scale);
+      o('#5ce3ff',x-6*scale,y-6*scale,12*scale,12*scale);
+      ctx.globalAlpha=1;
+      r('#78fbff',x-6*scale,y-scale,12*scale,3*scale);
+      r('#fffdd6',x-2*scale,y-3*scale,5*scale,7*scale);
+      r('#ffffff',x-4*scale,y-scale,9*scale,3*scale);
+    }
+    function sparks(x,y,f,large,scale) {
+      if(reducedMotion.matches||f>=1)return;
+      ctx.globalAlpha=Math.min(1,(1-f)*2);
+      for(let i=0;i<(large?16:7);i++){
+        const a=i*2.4, radius=(3+f*(large?29:13))*(.6+(i%5)*.11)*scale;
+        r(i%3===0?'#fffbd4':large?'#ffc746':'#89fcff',
+          x+Math.sin(a)*radius,y+Math.cos(a)*radius+f*f*7*scale,2*scale,2*scale);
+      }
+      ctx.globalAlpha=1;
+    }
+    function battle(s) {
+      for(const bolt of s.bolts) {
+        // Start on the glowing emitter. Pass over the helmet on the way out.
+        const f=clamp(bolt.life/bolt.duration),x=(s.x-15)*k;
+        const y=laneY(ease(bolt.y/FLIGHT_HEIGHT))-23*k;
+        const arc=(reducedMotion.matches?0:14*Math.sin(Math.PI*f))*k;
+        pulse(x+(bolt.target.x*k-x)*f,y+(laneY(bolt.target.lane)-y)*f-arc,k);
+      }
+      for(const b of s.bursts) {
+        const x=b.x*k,y=laneY(b.lane);
+        sparks(x,y,1-b.life/(b.points ? .7 : .22),b.points>0,k);
+        if(b.points) {
+          ctx.globalAlpha=clamp(b.life*5);
+          text('+'+b.points,Math.min(w-22*k,Math.max(22*k,x)),y-(.7-b.life)*35*k,Math.round(14*k),'#ffed76','#491956');
+          ctx.globalAlpha=1;
+        }
+      }
+    }
+
+    // A soft landing for the original sleeping pose, even above the clouds.
+    function bed(x,y,level) {
+      if(level<SPACE_LEVEL) {
+        for(const [color,dy] of [['#86b4ed',5],['#d1efff',2],['#fffff8',0]]){
+          for(let i=-2;i<=2;i++)o(color,x+(i*16-14)*k,y+(dy-9+Math.abs(i)*2)*k,28*k,16*k);
+        }
+      } else {
+        o('#273052',x-41*k,y-7*k,82*k,21*k);
+        o('#8d91c2',x-40*k,y-8*k,80*k,17*k);
+        o('#bfc9ea',x-37*k,y-7*k,75*k,13*k);
+        o('#e8efff',x-34*k,y-7*k,66*k,9*k);
+        for(const [u,v] of [[-30,1],[-12,6],[9,4],[25,0]])o('#68759b',x+u*k,y+v*k,7*k,3*k);
+      }
+    }
+
+    function reveal(s,t,time,special) {
+      const level=s.level,combat=level===COMBAT_LEVEL,still=reducedMotion.matches;
+      const f=still?1:ease(clamp((time-.12)/1.04));
+      const z=Math.min(w/(combat?152:116),h/117);
+      const old=level-1;
+      if(!combat && f<1) {
+        const seam=Math.round(h*f);
+        ctx.save();
+        ctx.translate(0,seam);
+        background(old,s.distance,t,false);
+        ctx.translate(0,-h);
+        background(level,s.distance,t,false);
+        ctx.restore();
+        // Sweep through a band of clouds as the treetops drop away.
+        const fog=level===SKY_LEVEL?'#fbfeff':'#8accff';
+        for(let i=-1;i<w/23+2;i++){
+          const side=Math.sin(i*1.7);
+          o(fog,i*23-10,seam-14+side*7,48,31);
+          o('#ffffff92',i*23+4,seam-21-side*6,35,23);
+        }
+      }else background(level,s.distance,t,false);
+      r('#13134448',0,0,w,h);
+      const cx=w*(combat ? .34 : .53),cy=h*(.68-.14*f)+(still?0:Math.sin(time*6)*z);
+      const hero=dog(f>.47?level:old,t,false,special);
+      const tilt=combat?0:-Math.sin(f*Math.PI)*.52;
+      ctx.save();
+      ctx.translate(Math.round(cx),Math.round(cy));ctx.rotate(tilt);
+      stamp(hero,-(hero.width-34)*z,-hero.height*z/2,z);
+      ctx.restore();
+      if(combat) {
+        const target=w*.78,beat=clamp((time-.93)/.35);
+        if(still||beat<1) {
+          const ufo=SpaceItems.ufo(1,t);
+          stamp(ufo,target-16*z,cy-11*z,z);
+          lights(1,1,target,cy-20*z,z);
+        }
+        if(!still&&beat>0&&beat<1)pulse(cx+(target-cx)*beat,cy-23*z*(1-beat)-11*z*Math.sin(beat*Math.PI),z);
+        if(!still&&time>1.28)sparks(target,cy,(time-1.28)/.56,true,z*1.45);
+      }
+      if(f>.47){
+        for(let i=0;i<8;i++){
+          const a=i*Math.PI/4+.2;
+          const size=(still?1.5:2+Math.sin(i+time*8))*z;
+          star(cx+Math.cos(a)*44*z,cy+Math.sin(a)*32*z,Math.round(size),i%2);
+        }
+        text(titles[level],w/2,h*.151,Math.round(11*z),'#fff188','#3a1945');
+      }
+    }
+    return {laneY,background,item,battle,bed,reveal};
+  }
+  return {build,dog};
+})();
+
 const Scene = (function () {
   'use strict';
   const {icons}=Sprites;
   const hazards=[null,icons.poop,icons.puddle,icons.thorns];
-  let canvas, paint, bg, w, h, k, floor, skyHeight;
+  let canvas, paint, bg, high, w, h, k, floor, skyHeight;
   const hitDuration=.32;
   const biteDuration=.56;
   const flightDuration=1.95;
-  const {FLIGHT_HEIGHT,FLIGHT_LEVEL}=KorgiGame;
+  const {FLIGHT_HEIGHT,FLIGHT_LEVEL,SKY_LEVEL,SPACE_LEVEL,COMBAT_LEVEL}=KorgiGame;
   const crumbs=[[-13,44,2],[9,62,3],[24,35,3],[36,55,2],[46,24,2],[25,71,2]];
   const recoil=[-3,2,-2,1,-1,1,0,0];
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -2692,6 +3813,8 @@ const Scene = (function () {
     canvas=element;
     const aspect=element.clientWidth/Math.max(1,element.clientHeight);
     const height=Math.max(288,Math.round(224/aspect)), width=Math.round(aspect*height);
+    const units=Math.max(224,Math.round(240*aspect));
+    if(w===width && h===height && k===width/units)return units;
     if(w!==width || h!==height) {
       w=canvas.width=width;
       h=canvas.height=height;
@@ -2699,8 +3822,8 @@ const Scene = (function () {
       bg=Forest.build(w,h);
       floor=Math.floor(h*.742);
     }
-    const units=Math.max(224,Math.round(240*aspect));
     k=w/units;
+    high=HighFlight.build(paint,k,bg,reducedMotion,star,text);
     // Use a little more of the clearing above the treetops on tall phones.
     skyHeight=Math.max(FLIGHT_HEIGHT,Math.min(100,h*.205/k));
     return units;
@@ -2791,20 +3914,20 @@ const Scene = (function () {
       }
     }
   }
-  function lick(s,t,phase,special,pilot) {
+  function lick(s,t,phase,special,pilot,level,start) {
     const {stamp,rect,ctx}=paint;
     const progress=Math.min(1,Math.max(0,(phase-.16)/.5));
     const zoom=1-Math.pow(1-progress,3);
     const scale=.66*k+(Math.min(h*.013,w*.0175)-.66*k)*zoom;
     const x=s.x*k+(w/2-s.x*k)*zoom;
-    const start=floor-(pilot?s.y*skyHeight/FLIGHT_HEIGHT:s.y)*k;
     const y=start+((h+65*scale)*.5-start)*zoom;
     const m=phase<=.72||phase>=1.32?0:Math.sin(Math.PI*(phase-.72)/.6);
     ctx.globalAlpha=zoom*.27;
     rect('#1a372d',0,0,w,h);
     ctx.globalAlpha=1;
     shadow(x+scale*10,y-2*scale,53*scale,8*scale);
-    stamp(Corgi.portrait(t,special,phase>.63&&phase<1.46,m>0,pilot),x-22*scale,y-66*scale,scale);
+    const costume=level>=SPACE_LEVEL?SpaceDog:level>=SKY_LEVEL?Aviation:Corgi;
+    stamp(costume.portrait(t,special,phase>.63&&phase<1.46,m>0,pilot),x-22*scale,y-66*scale,scale);
     if(m>0)tongue(x,y-29*scale,scale,m);
     if(phase>1.02&&phase<1.53) {
       star(x+scale*13,y-scale*(42+phase*6),4,false);
@@ -2819,7 +3942,7 @@ const Scene = (function () {
       }
     }
   }
-  function nap(x,t,elapsed,special,pilot) {
+  function nap(x,t,elapsed,special,pilot,level) {
     const {ctx,stamp}=paint;
     if(reducedMotion.matches) {
       t=0;
@@ -2827,7 +3950,8 @@ const Scene = (function () {
     }
     const dog=Corgi.sleep(t,special,elapsed,pilot);
     // Keep the standing paws on the trail while the toes slide towards us.
-    shadow(x,floor-4*k,54*k,18*k);
+    if(level>=SKY_LEVEL)high.bed(x,floor,level);
+    else shadow(x,floor-4*k,54*k,18*k);
     stamp(dog,x-dog.width*k/2,floor-(dog.height-5)*k,k);
     if(elapsed<.65)return;
     for(let j=0;j<3;j++) {
@@ -2915,6 +4039,8 @@ const Scene = (function () {
     // A fatal collision can catch a paw just before landing.
     const over=s.status==='over', x=s.x*k;
     const intro=mode==='hello'||mode==='lick';
+    const level=mode==='bite'||mode==='lick'?s.level-1:s.level;
+    const above=level>=SKY_LEVEL;
     const pilot=s.level>FLIGHT_LEVEL || (s.level===FLIGHT_LEVEL && !intro && mode!=='bite');
     const progress=s.y/FLIGHT_HEIGHT;
     // Ease into each lane without changing the midpoint of the switch.
@@ -2923,15 +4049,22 @@ const Scene = (function () {
     // Skim the path on the lower lane, keeping pickups in reach.
     const hover=boosted?7*(1-progress)*Math.min(1,s.jetpack*5,(s.jetpackDuration-s.jetpack)*5):0;
     const lift=over?height*Math.max(0,1-time/hitDuration):height+hover;
-    const feet=floor-lift*k;
+    const centre=above?high.laneY(progress*progress*(3-2*progress)):0;
+    const landing=over?Math.min(1,time/hitDuration):0;
+    const feet=above?(centre+25*k)*(1-landing)+floor*landing:floor-lift*k;
     const sleeping=over && (mode==='results'||time>=hitDuration);
     const hurt=effects.hurt>0 && !sleeping;
-    bg.draw(paint,s.distance*k,t);
+    if(mode==='flight' && above)return high.reveal(s,t,time,special);
+    high.background(level,s.distance,t,boosted);
     if(mode==='flight')return reveal(t,time,special);
-    if(mode==='jetpack' || (mode==='level' && s.level===FLIGHT_LEVEL))return;
+    if(mode==='jetpack' || (mode==='level' && [FLIGHT_LEVEL,SKY_LEVEL,SPACE_LEVEL,COMBAT_LEVEL].includes(level)))return;
     for (const item of s.items) {
       const u=item.x*k, treat=item.type==='treat', count=item.count||1;
       if(u>w+32*k || (item.hit&&(treat||sleeping)))continue;
+      if(above){
+        if(!item.hit)high.item(level,item,t);
+        continue;
+      }
       if(item.type==='jetpack') {
         if(!item.hit)pack(u,item.lane,t);
         continue;
@@ -2961,12 +4094,12 @@ const Scene = (function () {
       }
     }
     if(intro && time>.15) {
-      lick(s,t,time,special,pilot);
+      lick(s,t,time,special,pilot,level,feet);
     } else if(sleeping) {
-      nap(x,t,mode==='results'?2:time-hitDuration,special,pilot);
+      nap(x,t,mode==='results'?2:time-hitDuration,special,pilot,level);
     } else {
-      shadow(x,floor+1,(54-lift*.4)*k,7*k);
-      if(s.status==='running' && !s.y && !boosted && mode==='running') {
+      if(!above)shadow(x,floor+1,(54-lift*.4)*k,7*k);
+      if(!above && s.status==='running' && !s.y && !boosted && mode==='running') {
         for(let i=0;i<4;i++) {
           const f=(t*2.8+i*.25)%1, a=x-(17+f*20)*k;
           ctx.globalAlpha=1-f;
@@ -2974,7 +4107,7 @@ const Scene = (function () {
         }
         ctx.globalAlpha=1;
       }
-      const flying=pilot && lift>1;
+      const flying=above || (pilot && lift>1);
       if(boosted && !reducedMotion.matches) {
         for(let i=0;i<7;i++) {
           const f=(t*4+i*.39)%1;
@@ -2990,9 +4123,11 @@ const Scene = (function () {
         }
         ctx.globalAlpha=1;
       }
-      const dog=boosted ? Jetpack.dog(t,special) : pilot ? Corgi.pilot(s.distance,t,special,hurt,flying) :
+      const dog=above ? HighFlight.dog(level,t,boosted,special) :
+        boosted ? Jetpack.dog(t,special) : pilot ? Corgi.pilot(s.distance,t,special,hurt,flying) :
         s.y>0 ? Corgi.jump(s.vy,special) : Corgi.run(s.distance,special,hurt);
-      drawDog(dog,x,feet,hurt ? effects.hurt : 0);
+      drawDog(dog,x,feet+(above?(dog.height/2-26)*k:0),hurt ? effects.hurt : 0);
+      if(level>=COMBAT_LEVEL)high.battle(s);
       if(effects.bite>0)bite(x,feet,effects.bite);
     }
     for (const e of effects.points) {
@@ -3073,14 +4208,33 @@ function watchForUpdates(offline,onBuild) {
   const jumpLabel=world.getAttribute('aria-label');
   const touch=navigator.maxTouchPoints>0 || matchMedia('(pointer: coarse)').matches;
   const flightTip=touch?'Коснись экрана для взлёта. Ещё раз — для посадки.':'Клик или пробел — взлёт. Ещё раз — посадка.';
-  $('flight-tip').textContent=flightTip;
+  const switchTip=touch?'Тап меняет высоту.':'Меняй высоту кликом или пробелом.';
+  const flightTips={
+    [Game.FLIGHT_LEVEL]: flightTip,
+    [Game.SKY_LEVEL]: switchTip+' Облетай самолёты и лови еду на шарах!',
+    [Game.SPACE_LEVEL]: 'Уворачивайся от астероидов и собирай капсулы с едой!',
+    [Game.COMBAT_LEVEL]: 'Корги стреляет сам! '+switchTip+' Огоньки показывают здоровье корабля.'
+  };
   const storageKey='korgi.top3.v1';
   // v1 was saved as soon as the dialog opened, even if a jump dismissed it.
   const jetpackKey='korgi.jetpack.v2';
   const formatSeconds=value=>String(value).replace('.',',');
   const packGain='+'+formatSeconds(Game.JETPACK_GAIN);
-  $('jetpack-gain').textContent=packGain;
-  $('jetpack-extra').textContent=packGain+' с';
+  function packReward(level) {
+    const longer=Game.jetpackDuration(level)>Game.jetpackDuration(level-1);
+    const faster=Game.jetpackMultiplier(level)>Game.jetpackMultiplier(level-1);
+    hidden('jetpack-reward',!longer&&!faster);
+    $('jetpack-label').textContent=longer?'Ранец':'Ускорение';
+    $('jetpack-gain').textContent=longer?packGain:'х'+Game.jetpackMultiplier(level);
+  }
+  function packTip() {
+    const longer=state.level<Game.SKY_LEVEL;
+    $('jetpack-factor').textContent='х'+state.jetpackMultiplier;
+    $('jetpack-time').textContent=formatSeconds(state.jetpackDuration)+' с';
+    hidden('jetpack-more',state.jetpackMultiplier===3);
+    $('jetpack-extra').textContent=longer?packGain+' с':'Ранец ускоряется';
+    $('jetpack-rule').textContent=longer?'за уровень до 17-го, затем растёт скорость.':'с каждым уровнем до х3.';
+  }
   let jetpackSeen=false;
   const hidden=(id,value)=>{ $(id).hidden=value; };
   function icon(el, id) {
@@ -3161,7 +4315,7 @@ function watchForUpdates(offline,onBuild) {
     const boosted=state.jetpack>0;
     if(boosted!==wasBoosted) {
       speed.classList.toggle('boosted',boosted);
-      if(boosted)speed.setAttribute('aria-valuetext','Реактивный ранец, двойная скорость');
+      if(boosted)speed.setAttribute('aria-valuetext','Реактивный ранец, скорость х'+state.jetpackMultiplier);
       else speed.removeAttribute('aria-valuetext');
       wasBoosted=boosted;
     }
@@ -3174,7 +4328,9 @@ function watchForUpdates(offline,onBuild) {
   function hud() {
     const pilot=state.level>=Game.FLIGHT_LEVEL;
     $('hud').classList.toggle('pilot',pilot);
-    world.setAttribute('aria-label',pilot?flightTip:jumpLabel);
+    const label=state.level>=Game.COMBAT_LEVEL?flightTips[Game.COMBAT_LEVEL]:
+      state.level>=Game.SKY_LEVEL?switchTip:pilot?flightTip:jumpLabel;
+    world.setAttribute('aria-label',label);
     bar('food',state.food,state.max);
     bar('hp',state.hp,state.max);
     $('speed-limit').style.left=100*Math.min(1,(state.maxSpeed-Game.START_SPEED)/speedRange)+'%';
@@ -3227,19 +4383,21 @@ function watchForUpdates(offline,onBuild) {
   function dialog(next) {
     screens(next);
     const end=mode==='results', records=mode==='records', up=mode==='level';
-    const flight=up && state.level===Game.FLIGHT_LEVEL, jet=mode==='jetpack';
+    const flight=up && Boolean(flightTips[state.level]), jet=mode==='jetpack';
     hidden('shade',false);
     hidden('stars',!end);
     hidden('table',!end&&!records);
     hidden('offline',!records);
     hidden('reward',!up);
-    hidden('jetpack-reward',!up || state.level<=Game.JETPACK_LEVEL);
+    if(up)packReward(state.level);
     hidden('flight-tip',!flight);
+    if(flight)$('flight-tip').textContent=flightTips[state.level];
     hidden('jetpack-tip',!jet);
-    if(jet)$('jetpack-time').textContent=formatSeconds(state.jetpackDuration)+' с';
+    if(jet)packTip();
     hidden('back',records);
     $('shade').classList.toggle('results',end);
     $('shade').classList.toggle('flight',flight||jet);
+    $('shade').classList.toggle('high',flight&&state.level>=Game.SKY_LEVEL);
     $('shade').classList.toggle('jetpack',jet);
     if(end||records)showScores(end?rank:0);
     $('heading').textContent=end?'Твой счёт '+state.score:records?'Топ-3':jet?'Реактивный ранец!':
@@ -3354,6 +4512,11 @@ function watchForUpdates(offline,onBuild) {
     last=0;
   });
   function handle(event) {
+    if(event==='shot'||event==='kill') {
+      Sound.play(event);
+      return;
+    }
+    if(event==='strike')return;
     if(event==='treat'||event==='poop') {
       const good=event==='treat';
       Sound.play(good?'treat':'hit');
@@ -3397,7 +4560,7 @@ function watchForUpdates(offline,onBuild) {
         if(age>=.82 && age-dt<.82)Sound.play('lick');
         if(age>1.82) {
           if(mode==='hello')screens('running');
-          else if(state.level===Game.FLIGHT_LEVEL) {
+          else if(flightTips[state.level]) {
             screens('flight');
             Sound.play('flight');
           }
@@ -3413,8 +4576,8 @@ function watchForUpdates(offline,onBuild) {
     if(mode==='menu'||mode==='records')Scene.menu(clock,Game.isSpecial(input.value));
     else {
       Scene.track(state,clock,mode,age,special,effects);
-      if(mode==='jetpack' || (mode==='level' && state.level===Game.FLIGHT_LEVEL)) {
-        const dog=mode==='jetpack'?Jetpack.dog(clock,special):Corgi.pilot(0,clock,special,false,true);
+      if(mode==='jetpack' || (mode==='level' && flightTips[state.level])) {
+        const dog=HighFlight.dog(state.level,clock,mode==='jetpack',special);
         const hero=$('flight-hero'), ctx=hero.getContext('2d');
         if(hero.width!==dog.width || hero.height!==dog.height) {
           hero.width=dog.width;
