@@ -1,9 +1,9 @@
 'use strict';
 const prefix='korgi-run-'+self.registration.scope+'-';
-const build='12-39e7ef1720cf1513';
+const build='13-9a14e0f2e8209f73';
 const cacheName=prefix+build;
 const home=new URL('index.html',self.registration.scope).href;
-const files={"index.html":"sha256-5m0zJXWnAEwPclAXf0Lw3S5yLGav1a5llgpMOqtgoxQ=","manifest.webmanifest":"sha256-icwWhn8kC0SvJxGqrZVxvwCZnxb3mb5n9MZy/KZEtSg=","icon-192.png":"sha256-fPUatY0xW56Ga9ZTX+41mj8DZ8LyUA7FaSpbdDRMRpE=","icon-512.png":"sha256-Y46FVH1aYeMOrIhpU9uWs3bEA6126NulywOrSsCnAvQ="};
+const files={"index.html":"sha256-am0s75uvRZfhzmLhydgd6WhMsQEwn7CMQ6aRciTIF00=","manifest.webmanifest":"sha256-icwWhn8kC0SvJxGqrZVxvwCZnxb3mb5n9MZy/KZEtSg=","icon-192.png":"sha256-fPUatY0xW56Ga9ZTX+41mj8DZ8LyUA7FaSpbdDRMRpE=","icon-512.png":"sha256-Y46FVH1aYeMOrIhpU9uWs3bEA6126NulywOrSsCnAvQ="};
 self.addEventListener('install',event=>{
   event.waitUntil((async()=>{
     const cache=await caches.open(cacheName);

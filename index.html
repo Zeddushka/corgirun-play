@@ -300,6 +300,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
 .jetpack h1 { font-size: 1.16em; color: #a53d1e }
 #jetpack-tip { margin: .75em auto 0; line-height: 1.28; color: var(--warm) }
 #jetpack-tip strong { display: block; margin-top: .6em; color: #245386; font-size: .9em }
+#jetpack-tip small { display: block; margin-top: .6em; color: #388328; font-size: .84em }
+.jetpack button:disabled { filter: saturate(.35); cursor: default }
 #flight-hero { display: none }
 .flight #flight-hero {
   display: block;
@@ -427,7 +429,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i>Играть</button>
     </form>
-    <small id="version" data-build="12-39e7ef1720cf1513">Версия 1.0.12</small>
+    <small id="version" data-build="13-9a14e0f2e8209f73">Версия 1.0.13</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -449,14 +451,16 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         <div id="stars" hidden></div>
         <h1 id="heading"></h1>
         <div id="jetpack-tip" hidden>
-          С реактивным ранцем корги ничего не боится!
-          <strong>Целых 3 секунды он летит вдвое быстрее и не получает урона.</strong>
+          С ранцем корги ничего не боится!
+          <strong>Двойная скорость и защита от урона на <span id="jetpack-time"></span>.</strong>
+          <small><span id="jetpack-extra"></span> за каждый уровень</small>
         </div>
         <div id="reward" hidden>
           <div id="flight-tip" hidden></div>
           <div class="stat"><i data-icon="bowl"></i>Сытость <b>+1</b></div>
           <div class="stat"><i data-icon="heart"></i>Здоровье <b>+1</b></div>
           <div class="stat"><i data-icon="shoe"></i>Скорость <b id="speed-gain">+67</b></div>
+          <div class="stat" id="jetpack-reward" hidden><i data-icon="jetpack"></i>Ранец <b id="jetpack-gain"></b></div>
         </div>
         <div id="table" hidden>
           <h2>Топ-3</h2>
@@ -488,12 +492,18 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   const PILE_SPACING = 16; // Width increases from 23 to 39 to 55 trail pixels.
   const FLIGHT_LEVEL = 10;
   const FLIGHT_HEIGHT = 68;
+  const FLIGHT_GAP_TIME = 0.84;
   const SWITCH_TIME = 0.20;
   const JETPACK_LEVEL = 13;
   const JETPACK_DURATION = 3;
+  const JETPACK_GAIN = 0.5;
 
   function speedLimit(level) {
     return FIRST_LEVEL_LIMIT + (level - 1) * LEVEL_SPEED_GAIN;
+  }
+
+  function jetpackDuration(level) {
+    return JETPACK_DURATION + Math.max(0, level - JETPACK_LEVEL) * JETPACK_GAIN;
   }
 
   function maxCount(level) {
@@ -528,7 +538,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       status: 'running',
       x: 0, y: 0, vy: 0, speed: START_SPEED, maxSpeed: FIRST_LEVEL_LIMIT, distance: 0,
       lane: 0, flightIntro: null,
-      jetpack: 0, jetpackSeen: false, untilJetpack: null,
+      jetpack: 0, jetpackDuration: 0, jetpackSeen: false, untilJetpack: null,
       hp: 3, max: 3, food: 0, level: 1, score: 0, lastPoints: 0,
       items: [], rng, poopsUntilTreat: 1, treatsPlaced: 0
     };
@@ -538,7 +548,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
 
   function minGap(state, last, treat) {
     // Leave time to recognise a bird or a parachute and switch lanes.
-    if (state.level >= FLIGHT_LEVEL) return Math.max(166, state.maxSpeed * 0.84);
+    if (state.level >= FLIGHT_LEVEL) return Math.max(166, state.maxSpeed * FLIGHT_GAP_TIME);
     // Allow time to land and tap again between consecutive obstacles.
     // Use speed at the first one, since wide screens generate the trail ahead.
     if (treat || last.type === 'treat') return 166;
@@ -581,7 +591,11 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       state.untilJetpack--;
       return false;
     }
-    state.untilJetpack = 12 + Math.floor(state.rng() * 9);
+    // At double speed each gap lasts at least half the usual time. Counting
+    // intervening objects leaves one more gap before the next pickup.
+    const min = Math.max(12, Math.ceil(2 * jetpackDuration(state.level) / FLIGHT_GAP_TIME));
+    const max = min < 20 ? 20 : min + 2;
+    state.untilJetpack = min + Math.floor(state.rng() * (max - min + 1));
     return true;
   }
 
@@ -636,7 +650,9 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     if (item.type === 'poop' && state.jetpack > 0) return;
     events.push(item.type);
     if (item.type === 'jetpack') {
-      state.jetpack = JETPACK_DURATION;
+      // Capture the charge at pickup. Level-ups improve the next pack only.
+      state.jetpackDuration = jetpackDuration(state.level);
+      state.jetpack = state.jetpackDuration;
       if (!state.jetpackSeen) {
         state.jetpackSeen = true;
         state.status = 'jetpack';
@@ -772,7 +788,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   }
 
   const api = { create, resize, jump, step, resume, isSpecial, rank, PILE_SPACING, START_SPEED, SPEED_CEILING,
-    FLIGHT_LEVEL, FLIGHT_HEIGHT, JETPACK_LEVEL, JETPACK_DURATION };
+    FLIGHT_LEVEL, FLIGHT_HEIGHT, JETPACK_LEVEL, JETPACK_DURATION, JETPACK_GAIN, jetpackDuration };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KorgiGame = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -781,8 +797,10 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   'use strict';
 
   const rate = 24000;
-  const useMediaElements = root.Audio && root.location && new URLSearchParams(root.location.search).get('sound') === 'html';
-  const jetDuration = root.KorgiGame.JETPACK_DURATION;
+  const preferWebAudio = root.location && new URLSearchParams(root.location.search).get('sound') === 'web';
+  const useMediaElements = typeof root.Audio === 'function' &&
+    !(preferWebAudio && (root.AudioContext || root.webkitAudioContext));
+  const jetClipDuration = root.KorgiGame.JETPACK_DURATION;
   const tau = 2 * Math.PI;
   const random = () => Math.random() * 2 - 1;
   const cache = Object.create(null);
@@ -892,15 +910,15 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   function exhaust() {
     const rumble = formant(240), hiss = formant(1350);
     let phase = 0;
-    return clip(jetDuration, .17, t => {
-      const left = jetDuration - t;
+    return clip(jetClipDuration, .17, t => {
+      const left = jetClipDuration - t;
       const power = Math.min(1, t / .4, left / .32);
       const flutter = Math.sin(tau * 13 * t);
       const air = random();
       phase += tau * (140 + 325 * power + 4 * flutter) / rate;
       const turbine = (.04 + .14 * (1 - power)) * (Math.sin(phase) + .4 * Math.sin(2 * phase));
       const wind = 2.8 * rumble(air, 160 + 160 * power) + .85 * hiss(air, 520 + 1260 * power);
-      const envelope = Math.min(1, t / .015, left / .18) * (1 + .6 * Math.exp(-5 * t));
+      const envelope = Math.min(1, t / .015, left / .015) * (1 + .6 * Math.exp(-5 * t));
       return envelope * (wind * (1 + .07 * flutter) + turbine);
     });
   }
@@ -979,6 +997,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   function start(buffer, offset) {
     const source = context.createBufferSource();
     source.buffer = buffer;
+    source.loop = buffer === cache.exhaust;
     source.connect(context.destination);
     source.onended = () => disconnect(source);
     playing.add(source);
@@ -1017,27 +1036,26 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     }
   }
 
-  function jetpack(remaining) {
-    // Keep the handle until game time expires, even if the audio finishes a
-    // frame early. After a pause, resume at the corresponding point in the clip.
+  // Loop one short clip even for late levels. Game time determines both the
+  // stop and the position in the loop after resuming from a pause.
+  function jetpack(remaining, duration = jetClipDuration) {
     if (remaining > 0) {
-      if (!jetSource && context && context.state === 'running') {
-        jetSource = play('exhaust', Math.max(0, jetDuration - remaining));
+      if (!jetSource && (useMediaElements || (context && context.state === 'running'))) {
+        jetSource = player.play('exhaust', Math.max(0, duration - remaining) % jetClipDuration);
       }
     } else if (jetSource) {
-      // Let the audio thread finish the stop before onended disconnects it.
-      if (playing.has(jetSource)) jetSource.stop();
+      if (useMediaElements) jetSource.pause();
+      else if (playing.has(jetSource)) jetSource.stop();
       jetSource = null;
     }
   }
 
   function setEnabled(on) {
     enabled = Boolean(on);
-    if (enabled) unlock();
-    else release();
+    if (enabled) player.unlock();
+    else player.release();
   }
 
-  // Optional ?sound=html playback is independent of the Web Audio output.
   // Encode the synthesized mono samples as a 16-bit PCM WAV, entirely offline.
   function wavURL(samples) {
     const bytes = samples.length * 2;
@@ -1064,44 +1082,50 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   function mediaPlayer() {
     // Reuse one element per effect. Activate them on the first player gesture
     // so the automatic bark, whine and level fanfare also work in Safari.
-    const clips = Object.create(null);
+    const urls = Object.create(null);
+    let clips = Object.create(null);
+    function stuck({ audio, started, offset }) {
+      return audio.error || (!audio.paused && !audio.ended &&
+        performance.now() - started > 1000 && audio.currentTime === offset);
+    }
     function unlock() {
-      if (!enabled || clips.click) return;
+      if (!enabled) return;
+      if (clips.click) {
+        // A successful play() doesn't mean the media clock actually advanced.
+        // Recreate stalled players during a gesture, when Safari can start them.
+        if (!Object.values(clips).some(stuck)) return;
+        release();
+      }
       for (const name of [...Object.keys(recordings), ...Object.keys(effects)]) {
-        const url = recordings[name] ? 'data:audio/mpeg;base64,' + recordings[name] : wavURL(effects[name]());
-        const audio = clips[name] = new root.Audio(url);
+        if (!urls[name]) urls[name] = recordings[name] ? 'data:audio/mpeg;base64,' + recordings[name] : wavURL(effects[name]());
+        const audio = new root.Audio(urls[name]);
+        clips[name] = { audio, started: 0, offset: 0 };
+        audio.loop = name === 'exhaust';
         audio.play().catch(() => {});
         audio.pause();
       }
     }
     function play(name, offset = 0) {
-      const audio = clips[name];
-      if (!enabled || !audio) return;
+      const clip = clips[name];
+      if (!enabled || !clip) return;
+      const audio = clip.audio;
+      clip.started = performance.now();
+      clip.offset = offset;
       if (audio.currentTime !== offset) audio.currentTime = offset;
       audio.play().catch(() => {});
       return audio;
     }
-    function jetpack(remaining) {
-      if (remaining > 0) {
-        if (!jetSource) jetSource = play('exhaust', Math.max(0, jetDuration - remaining));
-      } else if (jetSource) {
-        jetSource.pause();
-        jetSource = null;
-      }
-    }
     function release() {
-      for (const audio of Object.values(clips)) audio.pause();
+      for (const { audio } of Object.values(clips)) audio.pause();
+      // Reuse the offline sources, but start a fresh session after pause or mute.
+      clips = Object.create(null);
       jetSource = null;
     }
-    function setEnabled(on) {
-      enabled = Boolean(on);
-      if (enabled) unlock();
-      else release();
-    }
-    return { unlock, play, setEnabled, jetpack, release };
+    return { unlock, play, release };
   }
 
-  root.KorgiSound = useMediaElements ? mediaPlayer() : { unlock, setEnabled, play, jetpack, release };
+  const player = useMediaElements ? mediaPlayer() : { unlock, play, release };
+  root.KorgiSound = { ...player, setEnabled, jetpack };
 })(window);
 
 /* Integer raster primitives shared by the forest, lettering and sprites. */
@@ -2633,7 +2657,7 @@ const Scene = (function () {
   const hitDuration=.32;
   const biteDuration=.56;
   const flightDuration=1.95;
-  const {FLIGHT_HEIGHT,FLIGHT_LEVEL,JETPACK_DURATION}=KorgiGame;
+  const {FLIGHT_HEIGHT,FLIGHT_LEVEL}=KorgiGame;
   const crumbs=[[-13,44,2],[9,62,3],[24,35,3],[36,55,2],[46,24,2],[25,71,2]];
   const recoil=[-3,2,-2,1,-1,1,0,0];
   const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -2897,7 +2921,7 @@ const Scene = (function () {
     const height=pilot?skyHeight*progress*progress*(3-2*progress):s.y;
     const boosted=s.jetpack>0;
     // Skim the path on the lower lane, keeping pickups in reach.
-    const hover=boosted?7*(1-progress)*Math.min(1,s.jetpack*5,(JETPACK_DURATION-s.jetpack)*5):0;
+    const hover=boosted?7*(1-progress)*Math.min(1,s.jetpack*5,(s.jetpackDuration-s.jetpack)*5):0;
     const lift=over?height*Math.max(0,1-time/hitDuration):height+hover;
     const feet=floor-lift*k;
     const sleeping=over && (mode==='results'||time>=hitDuration);
@@ -3051,11 +3075,16 @@ function watchForUpdates(offline,onBuild) {
   const flightTip=touch?'Коснись экрана для взлёта. Ещё раз — для посадки.':'Клик или пробел — взлёт. Ещё раз — посадка.';
   $('flight-tip').textContent=flightTip;
   const storageKey='korgi.top3.v1';
-  const jetpackKey='korgi.jetpack.v1';
+  // v1 was saved as soon as the dialog opened, even if a jump dismissed it.
+  const jetpackKey='korgi.jetpack.v2';
+  const formatSeconds=value=>String(value).replace('.',',');
+  const packGain='+'+formatSeconds(Game.JETPACK_GAIN);
+  $('jetpack-gain').textContent=packGain;
+  $('jetpack-extra').textContent=packGain+' с';
   let jetpackSeen=false;
   const hidden=(id,value)=>{ $(id).hidden=value; };
   function icon(el, id) {
-    const source=Sprites.icons[id];
+    const source=id==='jetpack'?Jetpack.pickup(0):Sprites.icons[id];
     const c=Pixels.canvas(source.width,source.height);
     c.getContext('2d').drawImage(source,0,0);
     c.setAttribute('aria-hidden','true');
@@ -3204,8 +3233,10 @@ function watchForUpdates(offline,onBuild) {
     hidden('table',!end&&!records);
     hidden('offline',!records);
     hidden('reward',!up);
+    hidden('jetpack-reward',!up || state.level<=Game.JETPACK_LEVEL);
     hidden('flight-tip',!flight);
     hidden('jetpack-tip',!jet);
+    if(jet)$('jetpack-time').textContent=formatSeconds(state.jetpackDuration)+' с';
     hidden('back',records);
     $('shade').classList.toggle('results',end);
     $('shade').classList.toggle('flight',flight||jet);
@@ -3214,7 +3245,9 @@ function watchForUpdates(offline,onBuild) {
     $('heading').textContent=end?'Твой счёт '+state.score:records?'Топ-3':jet?'Реактивный ранец!':
       flight?'Уровень '+state.level:up?'Новый уровень!':'Пауза';
     $('action').textContent=end?'Играть снова':records?'В меню':jet?'Полетели!':'Продолжить';
-    $('action').focus({preventScroll:true});
+    // A tap or space intended for switching lanes must not skip the first tip.
+    $('action').disabled=$('back').disabled=jet;
+    if(!jet)$('action').focus({preventScroll:true});
   }
   function start() {
     special=Game.isSpecial(player);
@@ -3243,6 +3276,10 @@ function watchForUpdates(offline,onBuild) {
     if(mode==='records')screens('menu');
     else if(mode==='results')start();
     else if(mode==='level'||mode==='paused'||mode==='jetpack') {
+      if(mode==='jetpack') {
+        jetpackSeen=true;
+        try { localStorage.setItem(jetpackKey,'1'); } catch (e) { /* Session only. */ }
+      }
       Game.resume(state);
       screens('running');
       last=performance.now();
@@ -3327,8 +3364,6 @@ function watchForUpdates(offline,onBuild) {
         if(navigator.vibrate)navigator.vibrate(32);
       }
     } else if(event==='jetpack' && state.status==='jetpack') {
-      jetpackSeen=true;
-      try { localStorage.setItem(jetpackKey,'1'); } catch (e) { /* Session only. */ }
       dialog('jetpack');
     } else if(event==='level')screens('bite');
     else if(event==='over')finish();
@@ -3348,10 +3383,13 @@ function watchForUpdates(offline,onBuild) {
         Game.step(state,dt).forEach(handle);
         if(mode==='running') {
           showSpeed();
-          Sound.jetpack(state.jetpack);
+          Sound.jetpack(state.jetpack,state.jetpackDuration);
         }
         if(previous!==state.score)$('score').textContent=state.score;
         if(state.distance>180 && !$('hint').hidden)hidden('hint',true);
+      } else if(mode==='jetpack' && age>=.65 && $('action').disabled) {
+        $('action').disabled=$('back').disabled=false;
+        $('action').focus({preventScroll:true});
       } else if(mode==='bite') {
         // Finish the last bite before turning toward the player.
         if(!effects.bite)screens('lick');
