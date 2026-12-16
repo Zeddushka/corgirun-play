@@ -636,7 +636,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i><span id="play-label">Играть</span></button>
     </form>
-    <small id="version" data-build="20-91251c23c488882d">Версия 1.0.20</small>
+    <small id="version" data-build="21-cb0effb6411cca8a">Версия 1.0.21</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div id="meal" class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -1259,9 +1259,9 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   'use strict';
 
   const rate = 24000;
-  const preferWebAudio = root.location && new URLSearchParams(root.location.search).get('sound') === 'web';
+  const soundMode = root.location && new URLSearchParams(root.location.search).get('sound');
   const useMediaElements = typeof root.Audio === 'function' &&
-    !(preferWebAudio && (root.AudioContext || root.webkitAudioContext));
+    !(soundMode === 'web' && (root.AudioContext || root.webkitAudioContext));
   const jetClipDuration = root.KorgiGame.JETPACK_DURATION;
   const tau = 2 * Math.PI;
   const random = () => Math.random() * 2 - 1;
@@ -1275,8 +1275,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   // Synthesize a short mono clip once. The browser resamples it for the device.
   function clip(duration, volume, sample) {
     const length = Math.ceil(duration * rate);
-    const buffer = useMediaElements ? null : context.createBuffer(1, length, rate);
-    const data = useMediaElements ? new Float32Array(length) : buffer.getChannelData(0);
+    const data = new Float32Array(length);
     let peak = 0;
     for (let i = 0; i < data.length; i++) {
       data[i] = sample(i / rate);
@@ -1284,7 +1283,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     }
     const gain = volume / (peak || 1);
     for (let i = 0; i < data.length; i++) data[i] *= gain;
-    return useMediaElements ? data : buffer;
+    return data;
   }
 
   // Resonant band of noise with a moving center frequency.
@@ -1500,8 +1499,10 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         audioTime = context.currentTime;
         advancedAt = performance.now();
         start(context.createBuffer(1, 1, context.sampleRate), 0);
-        for (const name of Object.keys(recordings)) {
-          if (!cache[name]) prepareRecording(name);
+        if (!useMediaElements) {
+          for (const name of Object.keys(recordings)) {
+            if (!cache[name]) prepareRecording(name);
+          }
         }
       }
       if (context.state !== 'running' && !resuming) {
@@ -1550,7 +1551,10 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     try {
       if (!cache[name]) {
         if (!Object.prototype.hasOwnProperty.call(effects, name)) return;
-        cache[name] = effects[name]();
+        const samples = effects[name]();
+        const buffer = context.createBuffer(1, samples.length, rate);
+        buffer.getChannelData(0).set(samples);
+        cache[name] = buffer;
       }
       return start(cache[name], offset);
     } catch (error) {
@@ -1573,9 +1577,9 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     }
   }
 
-  function setEnabled(on) {
+  function setEnabled(on, battle = false) {
     enabled = Boolean(on);
-    if (enabled) player.unlock();
+    if (enabled) player.unlock(battle);
     else player.release();
   }
 
@@ -1616,14 +1620,12 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       return audio.error || (!audio.paused && !audio.ended &&
         performance.now() - started > 1000 && audio.currentTime === offset);
     }
-    function unlock() {
+    function unlock(battle = false) {
       if (!enabled) return;
-      if (clips.click) {
-        // A successful play() doesn't mean the media clock actually advanced.
-        // Recreate stalled players during a gesture, when Safari can start them.
-        if (!Object.values(clips).some(stuck)) return;
-        release();
-      }
+      // Recreate stalled players during a gesture, when Safari can start them.
+      if (clips.click && Object.values(clips).some(stuck)) release();
+      if (battle && soundMode !== 'html') webAudio.unlock();
+      if (clips.click) return;
       for (const name of [...Object.keys(recordings), ...Object.keys(effects)]) {
         if (shared[name]) continue;
         const audio = new root.Audio(url(name));
@@ -1636,6 +1638,14 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     function play(name, offset = 0) {
       const clip = clips[shared[name] || name];
       if (!enabled || !clip) return;
+      // In WebKit a media seek can take longer than the interval between
+      // hits. Start a fresh source for each pulse, but only on a live clock.
+      if (context && (name === 'shot' || name === 'stationHit') &&
+          context.state === 'running' && context.currentTime > 0) {
+        const source = webAudio.play(name, offset);
+        if (source) return source;
+      }
+      if (name === 'collapse' || name === 'over') webAudio.release();
       const audio = clip.audio;
       if (clip.name !== name) {
         audio.src = url(name);
@@ -1648,6 +1658,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       return audio;
     }
     function release() {
+      webAudio.release();
       for (const { audio } of Object.values(clips)) audio.pause();
       // Reuse the offline sources, but start a fresh session after pause or mute.
       clips = Object.create(null);
@@ -1656,7 +1667,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     return { unlock, play, release };
   }
 
-  const player = useMediaElements ? mediaPlayer() : { unlock, play, release };
+  const webAudio = { unlock, play, release };
+  const player = useMediaElements ? mediaPlayer() : webAudio;
   root.KorgiSound = { ...player, setEnabled, jetpack };
 })(window);
 
@@ -5907,7 +5919,7 @@ function watchForUpdates(offline,onBuild) {
     else story(page+1);
   });
   function action() {
-    Sound.unlock();
+    Sound.unlock((mode==='level'||mode==='paused') && Boolean(state.boss));
     Sound.play('click');
     if(mode==='records')screens('menu');
     else if(mode==='results') {
@@ -5928,7 +5940,7 @@ function watchForUpdates(offline,onBuild) {
   }
   function jump() {
     if(mode!=='running')return;
-    Sound.unlock();
+    Sound.unlock(Boolean(state.boss));
     if(Game.jump(state)) {
       jumped=true;
       hidden('hint',true);
@@ -5958,7 +5970,7 @@ function watchForUpdates(offline,onBuild) {
   $('records').addEventListener('click',()=>dialog('records'));
   function setSound(on) {
     enabled=on;
-    Sound.setEnabled(enabled);
+    Sound.setEnabled(enabled,mode==='running' && Boolean(state.boss));
     icon($('audio').firstElementChild,enabled?'speaker':'mute');
     $('audio').setAttribute('aria-label',enabled?'Выключить звук':'Включить звук');
   }
