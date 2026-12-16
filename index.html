@@ -427,7 +427,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i>Играть</button>
     </form>
-    <small id="version" data-build="9-84ca894a864f2b39">Версия 1.0.9</small>
+    <small id="version" data-build="10-84b186f502d852fa">Версия 1.0.10</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -478,6 +478,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   const START_SPEED = 85;
   const FIRST_LEVEL_LIMIT = 155;
   const LEVEL_SPEED_GAIN = START_SPEED * 7 / 100;
+  const LEVEL_SPEED_RETENTION = 0.7;
   const SPEED_CEILING = speedLimit(20); // Upper end of the HUD scale.
   const ACCELERATION = 5.5;
   const PX_PER_METRE = 40;
@@ -663,8 +664,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         if (state.level === FLIGHT_LEVEL) unlockFlight(state);
         state.max++;
         state.hp = state.max;
-        // Keep half the speed gained above the starting pace.
-        state.speed = START_SPEED + (state.speed - START_SPEED) / 2;
+        state.speed = START_SPEED + (state.speed - START_SPEED) * LEVEL_SPEED_RETENTION;
         state.maxSpeed = speedLimit(state.level);
         state.status = 'level';
         events.push('level');
