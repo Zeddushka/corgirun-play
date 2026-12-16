@@ -427,7 +427,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i>Играть</button>
     </form>
-    <small id="version" data-build="7-077183943cc550d4">Версия 1.0.7</small>
+    <small id="version" data-build="8-6b6c08e4d574c2cf">Версия 1.0.8</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -1696,22 +1696,74 @@ const Forest = (function () {
         if(random()>.6) r(c,x+a-2,y+b+2,2,1);
       }
     }
-    function oak(x,base,dir,k,far) {
+    function treehouse(color) {
+      return Pixels.sprite(44,41,({rect:r,poly:p,oval:o})=>{
+        const ink='#344041', post='#744938', plank='#c87b43', pine='#f1b35e', cream='#ffdf90';
+        const [shadow,roof,lit,ridge]=color==='teal'
+          ? ['#23535c','#287680','#4da6a0','#99d4ab']
+          : ['#7a3d3f','#b8513b','#e77742','#ffbb64'];
+        // Porch braces, shaded side wall and sunlit timber gable.
+        p(ink,[5,29,16,29,17,34,12,34]);p(ink,[28,29,39,29,32,34,27,34]);
+        r(ink,7,14,30,16);r(post,24,17,12,12);
+        p(plank,[8,15,16,6,25,15,25,29,8,29]);
+        p(pine,[9,15,16,8,23,15,23,28,9,28]);
+        for(let y=16;y<28;y+=3) {
+          r(plank,9,y,14,1);r('#975738',25,y+1,10,1);
+        }
+        // Stepped tiles and brick chimney.
+        r(ink,28,3,6,9);r('#a56047',29,4,4,6);
+        r(ink,27,2,8,3);r('#e39c63',28,3,6,1);
+        p(ink,[2,16,15,1,29,1,42,16,42,18,26,18,16,8,6,18,2,18]);
+        p(shadow,[3,16,15,2,28,2,41,16,41,17,27,17,16,6,6,17,3,17]);
+        p(roof,[16,3,28,3,39,15,28,15]);
+        for(let i=0;i<3;i++) {
+          const x=19+4*i, y=5+4*i;
+          r(lit,x,y,10,1);r(shadow,x+2,y+3,10,1);r(lit,x+4-i%2*3,y+1,2,1);
+        }
+        p(lit,[3,16,15,2,18,2,29,15,26,15,16,5,6,16]);
+        p(ridge,[3,16,15,2,17,2,5,16]);r(ridge,16,2,12,1);
+        // Lit four-pane window, attic vent and a door on the landing.
+        o(post,14,10,4,4);r(cream,15,11,2,2);
+        r(post,11,15,11,10);r(ink,12,16,9,9);
+        for(const x of [13,17]) {
+          r('#fff4ab',x,17,3,3);r('#ffca54',x,21,3,3);
+        }
+        r(cream,10,25,13,1);r(post,11,26,11,1);
+        r(ink,27,19,7,10);r('#99593b',28,20,5,8);
+        r(cream,29,21,3,3);r('#ffd663',31,25,1,1);
+        // A flower box under the sill and a fenced landing.
+        o('#30724c',10,25,8,4);r('#85be45',11,25,5,2);
+        r('#fd704f',12,24,2,2);r('#fff495',15,25,2,2);
+        r(ink,1,28,42,4);r(plank,2,29,40,2);r(cream,2,29,40,1);
+        for(const x of [3,8,35,40]) {
+          r(ink,x-1,22,3,7);r(pine,x,22,1,6);r(cream,x-1,22,3,1);
+        }
+        for(const x of [4,36]) {r(ink,x,24,4,2);r(pine,x,24,4,1);}
+        // The ladder disappears into the leaves below the door.
+        for(const x of [27,33]) {r(ink,x,31,2,9);r(plank,x,31,1,8);}
+        for(const y of [33,36,39]) {r(post,27,y,7,2);r(pine,27,y,7,1);}
+        o('#28854a',1,30,9,5);o('#78c743',0,29,7,4);o('#9fd948',6,31,7,3);
+        o('#429c45',31,38,7,3);r('#8ad742',32,38,5,1);
+      });
+    }
+
+    function oak(x,base,dir,k,far,house) {
       ctx.save();ctx.translate(x,base);ctx.scale(dir,1);
       const wood = far ? ['#29595a','#327564','#49906a','#68a35c'] :
         ['#39283a','#613439','#894538','#b55e3c','#e18a42'];
       function trunk(col,vertices) {p(wood[col],vertices.map(v=>v*k));}
       trunk(0,[-54,2,-34,-13,-23,-39,-18,-81,-27,-112,-56,-135,-48,-156,-20,-130,
-        -28,-204,14,-210,12,-139,27,-120,50,-132,75,-170,88,-156,62,-117,29,-91,
+        -23,-148,10,-152,12,-139,27,-120,50,-132,75,-164,88,-156,62,-117,29,-91,
         20,-61,20,-28,31,-12,55,2]);
-      trunk(1,[-45,0,-23,-16,-15,-69,-15,-97,-26,-119,-47,-137,-10,-117,-21,-205,
-        5,-199,6,-137,25,-111,48,-124,82,-160,58,-120,25,-94,15,-62,15,-27,25,-10,42,1]);
-      trunk(2,[-19,-10,-9,-41,-10,-88,-6,-120,-15,-156,-4,-157,4,-126,15,-113,8,-88,
+      trunk(1,[-45,0,-23,-16,-15,-69,-15,-97,-26,-119,-47,-137,-10,-117,-16,-146,
+        4,-150,6,-137,25,-111,48,-124,82,-160,58,-120,25,-94,15,-62,15,-27,25,-10,42,1]);
+      trunk(2,[-19,-10,-9,-41,-10,-88,-6,-120,-15,-147,-4,-148,4,-126,15,-113,8,-88,
         24,-105,49,-119,73,-143,53,-119,20,-92,12,-63,12,-30,18,-16,11,-21,8,-32,
         6,-11,-1,-5,2,-48,-6,-31,-10,-13]);
       trunk(3,[8,-11,11,-32,7,-54,16,-89,24,-100,37,-104,22,-92,14,-67,15,-43,18,-30,26,-11,19,-15,14,-23,14,-11]);
       trunk(1,[0,-49,-4,-68,2,-85,0,-102,6,-91,3,-73,6,-65]);
       trunk(0,[-13,-31,-7,-69,-14,-97,-11,-60]);
+      if(house)trunk(0,[-15,-142,-17,-165,5,-165,4,-142]);
       if(!far) {
         trunk(4,[15,-57,16,-69,20,-83,21,-75,18,-56]);
         trunk(4,[21,-32,28,-17,40,-9,30,-12,25,-17]);
@@ -1733,6 +1785,11 @@ const Forest = (function () {
         const a=(-50+i*18)*k, b=(-143 - Math.max(0,i-5)*6+range(-8,8))*k;
         leaves(Math.round(a),Math.round(b),Math.round(range(21,29)*k),far?middle:deep,false);
       }
+      if(house) {
+        const size=k/.76;
+        ctx.drawImage(house,Math.round(-27*size),Math.round(-164*k-30*size),
+          Math.round(house.width*size),Math.round(house.height*size));
+      }
       if(!far) {
         for(let i=0;i<9;i++) {
           const a=(i*17-35)*k, b=(-170 - Math.max(0,i-5)*4+range(-6,6))*k;
@@ -1751,18 +1808,25 @@ const Forest = (function () {
         tuft(x,ground-90,range(11,26),'#64be77');
         tuft(x,ground-83,range(11,20),'#42a773');
       }
-      oak(Math.round(w*.19),ground-10,1,.76*scale,true);
+      oak(Math.round(w*.19),ground-10,1,.76*scale,true,treehouse('terracotta'));
       oak(Math.round(w*.82),ground-9,-1,.71*scale,true);
-      for(let x=w+55;x<period-30;x+=126)oak(x,ground-7,-1,.65*scale,true);
+      for(let x=w+55;x<period-30;x+=126) {
+        oak(x,ground-7,-1,.65*scale,true,x===w+55?treehouse('teal'):null);
+      }
       for(let x=0;x<period;x+=17) {
         leaves(x,ground-range(18,30),range(15,24),deep,true);
       }
     });
-    strip(.36,560,period=>{
+    // On tall phones the two large crowns already meet. Leave a clearing
+    // before the next pair so the distant treetops come into view.
+    const foregroundWidth=narrow?Math.max(560,w+Math.round(250*scale)):560;
+    strip(.36,foregroundWidth,period=>{
       const off=narrow ? -.06 : .055;
       oak(Math.round(w*off),ground-4,1,scale,false);
       oak(Math.round(w*(1-off)),ground-5,-1,scale*1.03,false);
-      for(let x=w+142;x<period-64;x+=188)oak(x,ground-5,1,scale,false);
+      if(!narrow) {
+        for(let x=w+142;x<period-64;x+=188)oak(x,ground-5,1,scale,false);
+      }
       for(let x=0;x<period;x+=17) {
         const high=Math.abs(x-w/2)>w*.28;
         leaves(x,ground-range(3,high?18:9),range(10,high?21:15),high?middle:light,true);
