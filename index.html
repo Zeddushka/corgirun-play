@@ -84,7 +84,7 @@ button {
   white-space: nowrap;
 }
 button:focus-visible { outline: 3px dashed #fffec5; outline-offset: 10px }
-.pixel, :where(#story[data-page="1"], #story[data-page="2"]) #chapter {
+.pixel {
   --b: var(--ink);
   --s: var(--step);
   --n: calc(-1 * var(--s));
@@ -463,28 +463,44 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
+}
+#chapter, #reply, #response {
+  background: #fffbee;
+  color: var(--ink);
+  --inner: inset 0 calc(-1 * var(--s)) #ffd591;
+}
+#chapter {
+  top: max(5%, var(--top) + var(--s));
+  width: max-content;
+  max-width: min(28em, 100vw - 2 * (var(--safe) + var(--s)));
+  padding: .37em .8em .48em;
+  font-size: 1.22em;
+  text-wrap: balance;
+}
+#story[data-page="0"] #chapter, #story[data-page="5"] #chapter { font-size: min(1.12em, 5vw) }
+#story[data-page="3"] #chapter { font-size: min(1.22em, 5.2vw) }
+#signature {
+  top: 71%;
   width: min(94vw, 100vw - 2 * var(--safe), 26em);
   font-size: 1.28em;
-  color: #fff5b8;
+  color: #fff;
+  overflow-wrap: anywhere;
   text-shadow: -2px 0 #311b43, 2px 0 #311b43, 0 -2px #311b43, 0 3px #311b43,
                -2px 2px #311b43, 2px 2px #311b43, 0 5px #2719428a;
 }
-#chapter { top: max(6%, var(--top)) }
-#story[data-page="0"] #chapter, #story[data-page="5"] #chapter { font-size: 1.12em }
-#signature { top: 71%; color: #fff; overflow-wrap: anywhere }
 #story[data-page="5"] #signature { top: 64%; font-size: min(8vw, 1.75em); color: #fff6ae }
 #story[data-page="6"] #signature { font-size: 1.05em; top: 73% }
 #story[data-page="4"] #signature {
-  --arrow: min(18vw, calc(22 * var(--vh)));
+  --arrow: min(18vw, calc(20 * var(--vh)));
   left: calc(30% + min(15vw, 20 * var(--vh)) + var(--arrow) + .2em);
-  top: 17%;
+  top: 20%;
   transform: none;
   width: max-content;
 }
 @media (max-aspect-ratio: 9/10) {
   #story[data-page="4"] #signature {
     left: calc(34% + var(--arrow) + .2em);
-    top: max(16%, 55% - 43vw);
+    top: max(20%, 55% - 43vw);
   }
 }
 /* A 21 × 18 stepped pointer. Keep pixels square when the phone rotates. */
@@ -501,19 +517,6 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
 <path fill='%23ffffde' d='M1 15V6H2V7H3V8H4V9H2V15ZM6 10V9H8V7H10V6H12V4H14V2H16V1H18V2H16V3H14V5H12V7H10V8H8V10Z'/></svg>") center/contain no-repeat;
 }
 #reply:empty, #response:empty { display: none }
-#reply, #response, :where(#story[data-page="1"], #story[data-page="2"]) #chapter {
-  background: #fffbee;
-  color: var(--ink);
-  --inner: inset 0 calc(-1 * var(--s)) #ffd591;
-}
-:where(#story[data-page="1"], #story[data-page="2"]) #chapter {
-  top: max(5%, var(--top) + var(--s));
-  width: max-content;
-  max-width: calc(100vw - 2 * var(--safe));
-  padding: .37em .8em .48em;
-  text-shadow: none;
-  font-size: 1.22em;
-}
 #reply, #response {
   position: absolute;
   width: min(65vw, 18em);
@@ -571,6 +574,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
 }
 @media (max-height: 360px) {
   #response { width: min(61vw, 15em) }
+  #story[data-page="3"] #chapter, #story[data-page="4"] #chapter { padding: .2em .75em .28em }
 }
 @media (orientation: landscape) and (max-width: 520px) {
   #response { right: 32% }
@@ -579,7 +583,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   #story { font-size: clamp(13px, min(4vw, calc(4.3 * var(--vh))), 19px) }
   #reply, #response { padding: .4em .5em }
   #story[data-page="6"] #signature { top: 70% }
-  #story[data-page="3"] #signature { top: 72% }
+  #story[data-page="3"] #signature { top: 70%; font-size: 1.05em }
   #story[data-page="7"] #chapter { font-size: 1.1em }
 }
 
@@ -632,7 +636,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i><span id="play-label">Играть</span></button>
     </form>
-    <small id="version" data-build="18-1642509145fb190d">Версия 1.0.18</small>
+    <small id="version" data-build="19-56b9a0d7fc2c2943">Версия 1.0.19</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div id="meal" class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -682,7 +686,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     </section>
     <section id="story" hidden aria-label="Конец приключения">
       <div id="captions" aria-live="polite" aria-atomic="true">
-        <h1 id="chapter"></h1>
+        <h1 id="chapter" class="pixel"></h1>
         <div id="reply" class="pixel"></div>
         <div id="response" class="pixel"></div>
         <div id="signature"></div>
@@ -4598,7 +4602,7 @@ const Family=(()=>{
   }
 
   function dad(blink) {
-    return sprite(108,124,({rect:r,poly:p,oval:o})=>{
+    return sprite(96,124,({rect:r,poly:p,oval:o})=>{
       // A folded topknot with one short curl just below the tie.
       o(coffee,21,2,23,15);o(chestnut,22,3,20,11);
       p(hazel,[23,10,26,5,31,4,27,9,26,14]);r(honey,26,5,4,1);
@@ -4611,12 +4615,15 @@ const Family=(()=>{
       // Pale denim, ribbed waist and a white hoodie with a paw on the front.
       p(indigo,[21,111,75,111,80,121,15,121]);
       r(blue,20,116,55,5);r(sky,24,117,6,3);r(denim,45,114,3,7);
-      p('#645775',[20,76,33,69,60,67,74,72,83,85,80,110,75,117,18,117,12,110,9,91]);
-      p(silver,[22,77,32,70,67,72,81,83,79,106,73,114,17,114,10,110,11,91]);
-      p(ice,[22,75,36,73,67,74,79,85,71,107,74,112,23,112,24,105,12,110,11,98]);
-      p(white,[22,76,48,80,68,74,75,80,72,94,69,93,70,107,24,108,27,101,20,87,20,99,13,104,14,91]);
-      p(silver,[22,90,25,96,23,112,14,108,21,106]);
-      r(white,26,113,43,2);r('#f4f3fc',22,110,49,2);
+      p('#645775',[14,84,29,71,65,70,81,83,86,96,87,109,82,117,14,117,9,109,10,96]);
+      p(silver,[15,85,28,73,64,71,80,84,84,96,85,109,80,115,16,115,11,108,12,96]);
+      p(ice,[16,85,31,73,66,74,79,85,83,98,84,105,74,109,70,113,24,113,20,106,12,109,13,95]);
+      p(white,[16,88,26,78,48,80,68,76,78,85,81,99,75,95,72,88,69,108,25,108,22,89,20,100,14,104]);
+      // Both sleeves hang at his sides, with the cuffs below the portrait.
+      p(silver,[21,89,25,98,24,106,28,113,23,113,19,108,14,109,21,105]);
+      p(silver,[73,89,75,99,74,105,82,109,76,109,72,114,68,113,71,104,70,99]);
+      p(ice,[31,108,40,105,56,105,65,108,54,107,42,107]);
+      r(white,26,113,44,2);r('#f4f3fc',24,110,48,2);
       p('#746583',[17,82,16,71,27,62,64,61,76,69,76,79,49,91]);
       p(white,[17,80,18,71,29,63,64,63,74,70,75,78,49,89]);
       p(ice,[20,72,33,67,65,65,72,74,49,88,24,81]);
@@ -4661,19 +4668,6 @@ const Family=(()=>{
       }
       r(shadow,46,57,2,2);
       p('#773640',[39,62,44,64,51,64,57,62,55,65,50,66,45,66,41,65]);
-
-      // Raised open palm, individual fingers and a soft folded cuff.
-      p('#645775',[70,82,78,66,98,68,102,90,96,105,78,107,68,99]);
-      p(ice,[71,90,80,68,97,68,100,90,94,104,81,105,70,98]);
-      p(white,[74,91,81,70,95,71,96,95,91,101,80,100,72,97]);
-      p(silver,[72,91,87,89,80,92,96,98,78,96]);
-      r(silver,78,69,21,10);r(white,80,70,17,7);
-      for(const [x,y] of [[78,45],[85,40],[92,39],[99,45]]){
-        o(warm,x,y,7,20);o(skin,x+1,y+1,5,19);r(light,x+2,y+2,2,7);
-      }
-      o(warm,77,53,28,20);o(peach,78,54,26,18);o(skin,78,52,26,17);
-      p(shadow,[80,61,85,57,94,57,88,59,89,65,86,61]);
-      o(warm,72,54,11,13);o(skin,73,54,10,11);r(light,74,56,2,4);
     },ink,1);
   }
 
@@ -4695,7 +4689,7 @@ const Family=(()=>{
     p(shade,[-16,-16,7,-18,4,-14,-6,-11]);
     r(glow,6,-18,6,3);
 
-    // The topknot projects past the back of the head, clear of the collar.
+    // At the desk we see his right ear. The hoop is on the other side.
     o(night,-17,-52,34,35);o('#97505b',-5,-42,22,26);
     p('#ffc38b',[12,-43,17,-37,17,-30,19,-28,17,-26,16,-20,13,-17,10,-17,8,-30]);
     r(night,15,-32,2,4);r('#ffe8b5',15,-32,1,1);
@@ -4705,15 +4699,16 @@ const Family=(()=>{
     p('#56405c',[-14,-43,-4,-51,6,-50,14,-45,15,-42,6,-46,-6,-43]);
     p('#94b2d8',[0,-53,8,-52,15,-46,17,-41,13,-44,6,-50]);
     p(night,[-12,-46,4,-42,-6,-42,-9,-40,1,-37,-11,-38,-6,-28]);
-    o('#a96765',7,-32,6,9);o('#ffc487',9,-31,4,7);r(night,10,-24,3,3);
-    o(night,-32,-57,19,13);o('#402740',-31,-56,16,10);
-    p('#71526b',[-30,-50,-29,-55,-25,-56,-26,-51,-25,-48]);
-    p('#85637c',[-21,-48,-23,-53,-21,-55,-20,-52,-18,-49]);
-    r('#e2a982',-28,-56,5,1);
-    p(night,[-19,-46,-15,-52,-10,-51,-14,-44]);
-    o(night,-29,-45,15,13);o('#39253e',-27,-44,12,9);
-    p('#765069',[-26,-37,-26,-42,-20,-44,-22,-40]);
-    p(night,[-29,-42,-25,-35,-26,-30,-24,-32,-22,-38]);
+    o('#a96765',7,-32,6,9);o('#ffc487',8,-31,5,7);o('#e58c68',9,-29,2,3);
+    // Short, folded knot with one loose lock tucked close to the tie.
+    o(night,-27,-56,15,11);o('#402740',-26,-55,13,9);
+    p('#71526b',[-25,-49,-24,-54,-20,-55,-22,-51,-21,-48]);
+    p('#85637c',[-18,-48,-20,-52,-18,-54,-16,-49]);
+    r('#e2a982',-23,-55,4,1);
+    p(night,[-18,-46,-15,-51,-10,-51,-14,-44]);
+    o(night,-24,-46,11,10);o('#39253e',-23,-45,8,7);
+    p('#765069',[-22,-39,-21,-43,-17,-44,-20,-41]);
+    p(night,[-24,-42,-21,-38,-22,-35,-19,-37,-18,-42]);
     // Padded chair.
     o('#201533',-38,-7,51,30);r('#201533',-38,5,51,27);r('#423152',-38,7,48,22);
     o('#55345a',-37,-5,46,16);r('#281c40',-34,6,43,24);
@@ -4909,11 +4904,11 @@ const Ending = (() => {
     if(frame===3){
       sky('#80365f','#e96c66','#ffcd75','#ec7458','#80365f');
       glow(cx,cy,s*.49,'#fff78d');rays(cx,cy,'#ffe7a636');
-      const k=min(w*.79/108,h*.49/122);
       const face=Family.dad(false),wink=Family.dad(true);
+      const k=min(w*.70/face.width,h*.47/122);
       return t=>{
         sparks(t,35,.18,.84,cream);
-        paint.stamp(t%3.8>3.65?wink:face,cx-51*k,cy-72*k,k);
+        paint.stamp(t%3.8>3.65?wink:face,cx-face.width*k/2,cy-72*k,k);
       };
     }
 
