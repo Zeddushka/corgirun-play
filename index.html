@@ -183,6 +183,8 @@ button:active { transform: translateY(3px); filter: brightness(.93) }
   height: clamp(48px, calc(8.5 * var(--vh)), 96px);
   font-size: clamp(29px, calc(4.9 * var(--vh)), 52px);
 }
+#play.practice { font-size: clamp(16px, min(5.5vw, calc(3.2 * var(--vh))), 32px) }
+#version.practice::before { content: "Тест · "; color: #ffec89 }
 #hud, #hint {
   position: absolute;
   color: #fffce9;
@@ -372,6 +374,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   #menu { flex-direction: row; top: 75%; gap: 4vw }
   #field { width: 37vw; height: calc(12 * var(--vh)); font-size: clamp(18px,3.55vw,24px) }
   #play { width: 26vw; height: calc(13 * var(--vh)); font-size: clamp(20px,4vw,27px) }
+  #play.practice { width: 32vw; font-size: min(3vw, calc(5.2 * var(--vh))) }
   #panel { font-size: min(calc(4.5 * var(--vh)), 20px); padding: 1.2em }
   .results #panel { width: min(64vw, 27em); display: grid; grid-template-columns: 1fr 1.3fr; align-items: center; column-gap: 1.2em }
   .results #table { min-width: 0; grid-column: 2; grid-row: 1 / 5 }
@@ -389,6 +392,11 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   #panel { font-size: min(4vh, 17px) }
   #shade.flight { padding-bottom: max(72px, env(safe-area-inset-bottom)) }
   .flight #panel { font-size: min(calc(3.55 * var(--vh)), 17px); padding-block: .9em }
+}
+@media (orientation: portrait) and (max-height: 430px) {
+  #menu { top: min(69%, calc(100% - 120px)); gap: 10px }
+  #field { height: 36px }
+  #play { height: 38px }
 }
 /* Leave the sleeping corgi visible below the scores or to their left. */
 #shade.results { background: linear-gradient(#10273173 36%, #10273130 72%) }
@@ -438,9 +446,9 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         <input id="name" name="player" aria-label="Твоё имя" placeholder="Твоё имя" maxlength="16"
                enterkeyhint="go" autocomplete="off" autocapitalize="words" spellcheck="false">
       </label>
-      <button id="play" class="pixel green" type="submit"><i data-icon="play"></i>Играть</button>
+      <button id="play" class="pixel green" type="submit"><i data-icon="play"></i><span id="play-label">Играть</span></button>
     </form>
-    <small id="version" data-build="14-3646be4ce17db560">Версия 1.0.14</small>
+    <small id="version" data-build="15-a2523e619d046d11">Версия 1.0.15</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -519,6 +527,10 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     return FIRST_LEVEL_LIMIT + (level - 1) * LEVEL_SPEED_GAIN;
   }
 
+  function afterLevelUp(speed) {
+    return START_SPEED + (speed - START_SPEED) * LEVEL_SPEED_RETENTION;
+  }
+
   function jetpackDuration(level) {
     return JETPACK_DURATION + Math.max(0, Math.min(level, SKY_LEVEL) - JETPACK_LEVEL) * JETPACK_GAIN;
   }
@@ -564,14 +576,17 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     return item.type === 'poop' ? ((item.count || 1) - 1) * PILE_SPACING / 2 : 0;
   }
 
-  function create(width, rng = Math.random) {
+  function create(width, rng = Math.random, level = 1) {
+    // A direct start models finishing the previous level at full speed.
+    const speed = level === 1 ? START_SPEED : afterLevelUp(speedLimit(level - 1));
+    const max = level + 2;
     const state = {
       status: 'running',
-      x: 0, y: 0, vy: 0, speed: START_SPEED, maxSpeed: FIRST_LEVEL_LIMIT, distance: 0,
-      lane: 0, flightIntro: null,
+      x: 0, y: 0, vy: 0, speed, maxSpeed: speedLimit(level), distance: 0,
+      lane: 0, flightIntro: level === FLIGHT_LEVEL ? 'takeoff' : null,
       jetpack: 0, jetpackDuration: 0, jetpackMultiplier: 2, jetpackSeen: false, untilJetpack: null,
       bolts: [], bursts: [], shotDelay: 0,
-      hp: 3, max: 3, food: 0, level: 1, score: 0, lastPoints: 0,
+      hp: max, max, food: 0, level, score: 0, lastPoints: 0,
       items: [], rng, poopsUntilTreat: 1, treatsPlaced: 0
     };
     resize(state, width);
@@ -701,7 +716,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     state.width = Number.isFinite(width) ? Math.max(200, width) : 320;
     const x = Math.max(state.level >= FLIGHT_LEVEL ? 55 : 48, Math.round(state.width * 0.22));
     // Rotation should leave the time to the next collision unchanged.
-    if (state.level >= COMBAT_LEVEL) {
+    if (state.level >= COMBAT_LEVEL && previous !== undefined) {
       const ratio = (state.width - x - COMBAT_NOSE) / (previous - state.x - COMBAT_NOSE);
       const remap = item => { item.x = x + COMBAT_NOSE + (item.x - state.x - COMBAT_NOSE) * ratio; };
       state.items.forEach(remap);
@@ -710,6 +725,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       for (const item of state.items) item.x += x - state.x;
     }
     state.x = x;
+    if (previous === undefined && state.level >= COMBAT_LEVEL) beginCombat(state);
     fillTrack(state);
   }
 
@@ -835,7 +851,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         if (state.level === FLIGHT_LEVEL) unlockFlight(state);
         state.max++;
         state.hp = state.max;
-        state.speed = START_SPEED + (state.speed - START_SPEED) * LEVEL_SPEED_RETENTION;
+        state.speed = afterLevelUp(state.speed);
         state.maxSpeed = speedLimit(state.level);
         state.status = 'level';
         events.push('level');
@@ -4200,6 +4216,14 @@ function watchForUpdates(offline,onBuild) {
   const Game=window.KorgiGame, Sound=window.KorgiSound;
   const $=id=>document.getElementById(id);
   const world=$('world'), input=$('name');
+  const requested=new URLSearchParams(location.search).get('level');
+  const firstLevel=/^[1-9]\d{0,2}$/.test(requested)?Number(requested):1;
+  const practice=firstLevel>1;
+  if(practice) {
+    $('play-label').textContent='Уровень '+firstLevel;
+    $('play').classList.add('practice');
+    $('version').classList.add('practice');
+  }
   const speed=$('speed'), speedFill=$('speed-fill');
   const speedRange=Game.SPEED_CEILING-Game.START_SPEED;
   let shownSpeed, wasBoosted=false;
@@ -4253,7 +4277,12 @@ function watchForUpdates(offline,onBuild) {
         row.name.trim() && Number.isSafeInteger(row.score) && row.score>=0).slice(0,3):[];
     } catch (e) {return [];}
   }
-  let top=readScores(), rank=0, player='', special=false, enabled=true;
+  // Practice records and tutorial confirmations last only for this page.
+  function save(key,value) {
+    if(practice)return;
+    try { localStorage.setItem(key,value); } catch (e) { /* In-memory fallback. */ }
+  }
+  let top=practice?[]:readScores(), rank=0, player='', special=false, enabled=true;
   let mode='menu', state, age=0, clock=0, last=0, width, jumped=false;
   const effects={hurt:0,bite:0,points:[]};
   const build=$('version').dataset.build;
@@ -4349,14 +4378,15 @@ function watchForUpdates(offline,onBuild) {
     hidden('pace',!running);
     if(running)showSpeed();
     hidden('pause',!running);
-    hidden('hint',!running||jumped||state.distance>180);
+    hidden('hint',!running||jumped||state.level>=Game.FLIGHT_LEVEL||state.distance>180);
     hidden('shade',true);
     if(menu)applyUpdate();
   }
   function showScores(place) {
     const list=$('rows');
     list.textContent='';
-    $('table').querySelector('h2').textContent=mode==='records'?'На этом устройстве':'Топ-3';
+    $('table').querySelector('h2').textContent=practice?'Тест с уровня '+firstLevel:
+      mode==='records'?'На этом устройстве':'Топ-3';
     top.forEach((row,i)=>{
       const li=document.createElement('li');
       if(i+1===place) {
@@ -4407,17 +4437,26 @@ function watchForUpdates(offline,onBuild) {
     $('action').disabled=$('back').disabled=jet;
     if(!jet)$('action').focus({preventScroll:true});
   }
+  function enterStage() {
+    if(flightTips[state.level]) {
+      screens('flight');
+      Sound.play('flight');
+    } else screens('running');
+  }
   function start() {
     special=Game.isSpecial(player);
-    state=Game.create(width);
-    try { jetpackSeen=jetpackSeen||localStorage.getItem(jetpackKey)==='1'; } catch (e) { /* Session only. */ }
+    state=Game.create(width,Math.random,firstLevel);
+    if(!practice) {
+      try { jetpackSeen=jetpackSeen||localStorage.getItem(jetpackKey)==='1'; } catch (e) { /* Session only. */ }
+    }
     state.jetpackSeen=jetpackSeen;
     jumped=false;
     effects.hurt=0;
     effects.bite=0;
     effects.points=[];
     $('hint').textContent=touch?'Коснись экрана для прыжка':'Прыжок — клик или пробел';
-    screens(special?'hello':'running');
+    if(special)screens('hello');
+    else enterStage();
     hud();
     last=performance.now();
   }
@@ -4425,7 +4464,7 @@ function watchForUpdates(offline,onBuild) {
     const result=Game.rank(top,player,state.score);
     top=result.rows;
     rank=result.place;
-    try { localStorage.setItem(storageKey,JSON.stringify(top)); } catch (e) { /* in-memory fallback */ }
+    save(storageKey,JSON.stringify(top));
     screens('sleep');
   }
   function action() {
@@ -4436,7 +4475,7 @@ function watchForUpdates(offline,onBuild) {
     else if(mode==='level'||mode==='paused'||mode==='jetpack') {
       if(mode==='jetpack') {
         jetpackSeen=true;
-        try { localStorage.setItem(jetpackKey,'1'); } catch (e) { /* Session only. */ }
+        save(jetpackKey,'1');
       }
       Game.resume(state);
       screens('running');
@@ -4559,11 +4598,7 @@ function watchForUpdates(offline,onBuild) {
       } else if(mode==='hello'||mode==='lick') {
         if(age>=.82 && age-dt<.82)Sound.play('lick');
         if(age>1.82) {
-          if(mode==='hello')screens('running');
-          else if(flightTips[state.level]) {
-            screens('flight');
-            Sound.play('flight');
-          }
+          if(mode==='hello'||flightTips[state.level])enterStage();
           else { Sound.play('level');dialog('level'); }
         }
       } else if(mode==='flight' && age>=Scene.flightDuration) {
