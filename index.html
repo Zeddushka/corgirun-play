@@ -210,19 +210,38 @@ button:active { transform: translateY(3px); filter: brightness(.93) }
 #hp .on { background: linear-gradient(#ffab7b 22%,#ff4a42 22% 73%,#ce2432 73%) }
 #pace {
   position: absolute;
-  left: var(--left);
+  left: 50%;
+  transform: translateX(-50%);
   bottom: var(--bottom);
   height: var(--size);
-  width: min(14em, 29vw);
+  width: min(13em, 100vw - 2 * (max(var(--left), var(--right)) + var(--size) + 22px));
   margin: 0;
   font-size: clamp(17px, 3.6vmin, 30px);
   pointer-events: none;
 }
+/* Keep the meter itself centred with room for the speaker at either orientation. */
+#pace > i { position: absolute; right: calc(100% + .45em) }
 #speed { position: relative; flex: 1; background: #23395a }
 #speed-fill {
+  position: relative;
   transform-origin: left;
   transform: scaleX(0);
-  background: linear-gradient(#bbffff 22%,#36d6fc 22% 73%,#2788de 73%);
+  background: linear-gradient(#fff 22%,#cffaff 22% 73%,#8fd8fc 73%);
+}
+#speed.boosted #speed-fill {
+  background: linear-gradient(#defcff 22%,#68dafa 22% 73%,#439eed 73%);
+}
+#speed.boosted #speed-fill::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: white;
+  box-shadow: 0 0 .45em #fff;
+  animation: jet-glow .3s ease-in-out infinite alternate;
+}
+@keyframes jet-glow { from { opacity: 1 } to { opacity: .14 } }
+@media (prefers-reduced-motion: reduce) {
+  #speed.boosted #speed-fill::after { animation: none }
 }
 #speed-limit {
   position: absolute;
@@ -242,9 +261,6 @@ button:active { transform: translateY(3px); filter: brightness(.93) }
   height: calc(2 * var(--step));
   background: #ffcd36;
   box-shadow: 0 0 0 2px var(--ink), inset 0 var(--step) #fff9b8;
-}
-@media (max-aspect-ratio: 6/5) {
-  #pace { width: min(15em, 100vw - var(--left) - var(--right) - var(--size) - 24px) }
 }
 #score { font-size: 1.42em; padding: .08em 0; font-variant-numeric: tabular-nums }
 #hint { top: 34%; left: 50%; width: 94%; text-align: center; transform: translateX(-50%) }
@@ -411,7 +427,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i>Играть</button>
     </form>
-    <small id="version" data-build="6-76009eae69c57c66">Версия 1.0.6</small>
+    <small id="version" data-build="7-077183943cc550d4">Версия 1.0.7</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -2674,23 +2690,6 @@ const Scene = (function () {
     star(u+16*k,y-9*k,3,false);
   }
 
-  function fuel(remaining,t) {
-    const {rect,stamp}=paint;
-    // Stack the fuel timer above the speed meter on narrow screens.
-    const narrow=w/h<=1.2;
-    const x=Math.round(w*(narrow ? .5 : .57)-34*k);
-    const y=Math.round(floor+(h-floor)*(narrow ? .27 : .5));
-    const full=Math.round(68*k), left=Math.ceil(full*remaining/JETPACK_DURATION);
-    rect('#342035',x-2*k,y-6*k,full+4*k,13*k);
-    rect('#542831',x,y-4*k,full,9*k);
-    rect('#ef4528',x,y-4*k,left,9*k);
-    rect('#ffb32a',x,y-4*k,left,6*k);
-    rect('#fffca1',x,y-4*k,left,2*k);
-    for(let i=1;i<3;i++)rect('#342035',x+full*i/3-k,y-5*k,2*k,11*k);
-    stamp(Jetpack.pickup(t),x-21*k,y-10*k,.6*k);
-    text('x2',x+full+15*k,y,Math.round(15*k),'#ffed69');
-  }
-
   function track(s,t,mode,time,special,effects) {
     const {ctx,stamp,rect}=paint;
     // A fatal collision can catch a paw just before landing.
@@ -2776,7 +2775,6 @@ const Scene = (function () {
       drawDog(dog,x,feet,hurt ? effects.hurt : 0);
       if(effects.bite>0)bite(x,feet,effects.bite);
     }
-    if(boosted && mode==='running')fuel(s.jetpack,t);
     for (const e of effects.points) {
       ctx.globalAlpha=Math.min(1,e.life*4);
       const y=feet-(54+(1-e.life)*26)*k;
@@ -2849,7 +2847,7 @@ function watchForUpdates(offline,onBuild) {
   const world=$('world'), input=$('name');
   const speed=$('speed'), speedFill=$('speed-fill');
   const speedRange=Game.SPEED_CEILING-Game.START_SPEED;
-  let shownSpeed;
+  let shownSpeed, wasBoosted=false;
   speed.setAttribute('aria-valuemin',Game.START_SPEED);
   speed.setAttribute('aria-valuemax',Game.SPEED_CEILING);
   const jumpLabel=world.getAttribute('aria-label');
@@ -2935,7 +2933,14 @@ function watchForUpdates(offline,onBuild) {
     if(count===1)el.firstElementChild.style.flex='0 0 '+(100*value/max)+'%';
   }
   function showSpeed() {
-    const value=Math.min(Game.SPEED_CEILING,state.speed*(state.jetpack>0?2:1));
+    const boosted=state.jetpack>0;
+    if(boosted!==wasBoosted) {
+      speed.classList.toggle('boosted',boosted);
+      if(boosted)speed.setAttribute('aria-valuetext','Реактивный ранец, двойная скорость');
+      else speed.removeAttribute('aria-valuetext');
+      wasBoosted=boosted;
+    }
+    const value=boosted?Game.SPEED_CEILING:state.speed;
     if(value===shownSpeed)return;
     if(Math.round(shownSpeed)!==Math.round(value))speed.setAttribute('aria-valuenow',Math.round(value));
     speedFill.style.transform='scaleX('+((value-Game.START_SPEED)/speedRange)+')';
