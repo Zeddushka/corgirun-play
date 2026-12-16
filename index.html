@@ -210,7 +210,7 @@ button:active { transform: translateY(3px); filter: brightness(.93) }
 #food span { background: #294733 }
 #food .on { background: linear-gradient(#d5ff78 22%,#79da2d 22% 73%,#2d9f36 73%) }
 #hp .on { background: linear-gradient(#ffab7b 22%,#ff4a42 22% 73%,#ce2432 73%) }
-#pace {
+#pace, #hull {
   position: absolute;
   left: 50%;
   transform: translateX(-50%);
@@ -222,7 +222,20 @@ button:active { transform: translateY(3px); filter: brightness(.93) }
   pointer-events: none;
 }
 /* Keep the meter itself centred with room for the speaker at either orientation. */
-#pace > i { position: absolute; right: calc(100% + .45em) }
+#pace > i, #hull > i { position: absolute; right: calc(100% + .45em) }
+#station-hp { position: relative; flex: 1; background: #301d47 }
+#station-hp span {
+  transform-origin: left;
+  background: linear-gradient(#ffc778 22%,#ff575e 22% 73%,#c02257 73%);
+}
+#station-hp::after {
+  content: "";
+  position: absolute;
+  inset: 0 33.333%;
+  border-inline: 3px solid #301d47;
+}
+.final #reward .stat { display: none }
+.final #flight-tip { margin: 1em auto 0; font-size: 1em }
 #speed { position: relative; flex: 1; background: #23395a }
 #speed-fill {
   position: relative;
@@ -435,6 +448,105 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   .high #panel { font-size: min(calc(3.3 * var(--vh)), 5.3vw); padding: .82em 1em .65em }
   .high #action { margin-top: .55em }
 }
+
+/* Captions stay in the DOM for readable names and dialogue at any resolution. */
+#story {
+  position: absolute;
+  inset: 0;
+  color: #fffce9;
+  text-align: center;
+  font-size: clamp(16px, min(5.5vw, calc(4.5 * var(--vh))), 34px);
+  line-height: 1.15;
+  --safe: max(var(--left), var(--right));
+}
+#chapter, #signature {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(94vw, 100vw - 2 * var(--safe), 26em);
+  font-size: 1.28em;
+  color: #fff5b8;
+  text-shadow: -2px 0 #311b43, 2px 0 #311b43, 0 -2px #311b43, 0 3px #311b43,
+               -2px 2px #311b43, 2px 2px #311b43, 0 5px #2719428a;
+}
+#chapter { top: max(6%, var(--top)) }
+#story[data-page="0"] #chapter, #story[data-page="5"] #chapter { font-size: 1.12em }
+#signature { top: 71%; color: #fff; overflow-wrap: anywhere }
+#story[data-page="5"] #signature { top: 64%; font-size: min(8vw, 1.75em); color: #fff6ae }
+#story[data-page="6"] #signature { font-size: 1.05em; top: 73% }
+#story[data-page="4"] #signature { left: 60%; top: max(21%, 50% - 33vw); width: max-content }
+#story[data-page="4"] #signature::before {
+  content: "";
+  position: absolute;
+  right: 110%;
+  top: 45%;
+  width: 17vw;
+  height: calc(10 * var(--vh));
+  background: #fff186;
+  clip-path: polygon(0 100%, 9% 47%, 12% 65%, 100% 0, 100% 12%, 15% 80%, 24% 93%);
+}
+#reply:empty, #response:empty { display: none }
+#reply, #response {
+  position: absolute;
+  width: min(65vw, 18em);
+  padding: .5em .6em;
+  background: #fffbee;
+  color: #412331;
+  --inner: inset 0 calc(-1 * var(--s)) #ffd591;
+}
+#reply { bottom: 60%; left: max(6%, var(--left)); width: min(49vw, 18em) }
+#story[data-page="1"] #reply, #story[data-page="2"] #reply { min-height: 3.25em; display: grid; align-items: center }
+#response { top: 71%; right: max(6%, var(--right)) }
+#reply::after, #response::after {
+  content: "";
+  width: .9em;
+  height: .9em;
+  position: absolute;
+  border-right: var(--s) solid var(--ink);
+  border-bottom: var(--s) solid var(--ink);
+  transform: rotate(45deg);
+  background: #fffbee;
+}
+#reply::after { left: 45%; bottom: -.48em }
+#response::after { right: 38%; top: -.48em; transform: rotate(225deg) }
+#next {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: max(var(--bottom), 4.5%);
+  width: min(48vw, 10em);
+  height: clamp(38px, 2.26em, 78px);
+}
+#next:active { transform: translate(-50%, 3px) }
+#next:disabled { visibility: hidden }
+@media (orientation: landscape) {
+  #reply, #response { width: min(42vw, 18em) }
+  #reply { left: 30%; transform: translateX(-50%) }
+  #response { right: 30%; transform: translateX(38%) }
+}
+@media (max-aspect-ratio: 3/5) {
+  #reply { width: 58vw; bottom: 57% }
+}
+@media (orientation: portrait) {
+  #story[data-page="1"] #reply, #story[data-page="2"] #reply { min-height: 4.45em }
+}
+@media (max-height: 660px), (min-aspect-ratio: 7/10) {
+  #story[data-page="1"] #next, #story[data-page="2"] #next {
+    width: min(29vw, 8em);
+    left: var(--left);
+    transform: none;
+  }
+}
+@media (max-height: 660px) and (orientation: portrait) {
+  #response { top: 71%; right: max(6%,var(--right)); width: min(52vw,17em) }
+}
+@media (max-height: 500px) {
+  #story { font-size: clamp(13px, min(4vw, calc(4.3 * var(--vh))), 19px) }
+  #reply, #response { padding: .4em .5em }
+  #story[data-page="6"] #signature { top: 70% }
+  #story[data-page="3"] #signature { top: 72% }
+  #story[data-page="7"] #chapter { font-size: 1.1em }
+}
 </style>
 </head>
 <body>
@@ -448,10 +560,10 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i><span id="play-label">Играть</span></button>
     </form>
-    <small id="version" data-build="15-a2523e619d046d11">Версия 1.0.15</small>
+    <small id="version" data-build="16-2c5733c6f48f597e">Версия 1.0.16</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
-      <div class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
+      <div id="meal" class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
       <div class="stat"><i data-icon="heart"></i><div class="track" role="meter" aria-label="Здоровье" id="hp"></div></div>
       <div id="score"></div><div id="level"></div>
     </section>
@@ -460,6 +572,12 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       <div id="speed" class="track" role="meter" aria-label="Скорость">
         <span id="speed-fill"></span>
         <i id="speed-limit" aria-hidden="true"></i>
+      </div>
+    </div>
+    <div id="hull" class="stat" hidden>
+      <i data-icon="saucer"></i>
+      <div id="station-hp" class="track" role="meter" aria-label="Прочность станции" aria-valuemin="0">
+        <span></span>
       </div>
     </div>
     <div id="hint" hidden>Коснись экрана для прыжка</div>
@@ -489,6 +607,15 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         <button id="action" class="pixel green"></button>
         <button id="back">В меню</button>
       </div>
+    </section>
+    <section id="story" hidden aria-label="Конец приключения">
+      <div id="captions" aria-live="polite" aria-atomic="true">
+        <h1 id="chapter"></h1>
+        <div id="reply" class="pixel"></div>
+        <div id="response" class="pixel"></div>
+        <div id="signature"></div>
+      </div>
+      <button id="next" class="pixel green"></button>
     </section>
     <button id="audio" aria-label="Выключить звук" class="pixel wood corner"><i data-icon="speaker"></i></button>
   </main>
@@ -522,6 +649,15 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   const COMBAT_NOSE = 29;
   const COMBAT_LEAD = 1.30;
   const COMBAT_GAP = 1.10;
+  const BOSS_LEVEL = 30;
+  const BOSS_HP = 90;
+  // Ships take the same time to cross the open lane on an iPhone or a desktop.
+  const BOSS_CROSSING = 1.05;
+  const WAVES = [
+    { ships: [1, 2, 3], gap: .75, rest: 2.15 },
+    { ships: [3, 2, 3, 3], gap: .62, rest: 1.82 },
+    { ships: [3, 3, 3, 3], gap: .55, rest: 1.48 }
+  ];
 
   function speedLimit(level) {
     return FIRST_LEVEL_LIMIT + (level - 1) * LEVEL_SPEED_GAIN;
@@ -577,6 +713,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   }
 
   function create(width, rng = Math.random, level = 1) {
+    level = Math.min(BOSS_LEVEL, level);
     // A direct start models finishing the previous level at full speed.
     const speed = level === 1 ? START_SPEED : afterLevelUp(speedLimit(level - 1));
     const max = level + 2;
@@ -585,7 +722,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       x: 0, y: 0, vy: 0, speed, maxSpeed: speedLimit(level), distance: 0,
       lane: 0, flightIntro: level === FLIGHT_LEVEL ? 'takeoff' : null,
       jetpack: 0, jetpackDuration: 0, jetpackMultiplier: 2, jetpackSeen: false, untilJetpack: null,
-      bolts: [], bursts: [], shotDelay: 0,
+      bolts: [], bursts: [], shotDelay: 0, boss: null,
       hp: max, max, food: 0, level, score: 0, lastPoints: 0,
       items: [], rng, poopsUntilTreat: 1, treatsPlaced: 0
     };
@@ -655,6 +792,50 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     state.items.push({ type: 'poop', lane, count, hp: count, x, hit: false, flash: 0 });
   }
 
+  function hangarX(width) {
+    return width - Math.min(54, width * .18);
+  }
+
+  function beginBoss(state) {
+    // Both the final meal and a practice link enter exactly the same fight.
+    state.food = state.jetpack = state.jetpackDuration = state.shotDelay = 0;
+    state.items.length = state.bolts.length = state.bursts.length = 0;
+    state.boss = {
+      x: hangarX(state.width), max: BOSS_HP, hp: BOSS_HP, phase: 0, flash: 0, hitLane: 0,
+      nextShip: 1.1, wave: null, slot: 0, lane: state.lane
+    };
+  }
+
+  function launchShip(state, dt, lane) {
+    const b = state.boss;
+    b.flash = Math.max(0, b.flash - dt);
+    b.nextShip -= dt;
+    if (b.nextShip > 1e-9) return;
+    // Commit a whole wave to one hangar. A single tap opens a clear shot.
+    if (!b.slot) {
+      b.lane = lane;
+      b.wave = WAVES[b.phase];
+    }
+    placeShip(state, b.x, b.lane, b.wave.ships[b.slot++]);
+    if (b.slot === b.wave.ships.length) b.slot = 0;
+    b.nextShip += b.slot ? b.wave.gap : b.wave.rest;
+  }
+
+  function hitStation(state, lane, events) {
+    const b = state.boss;
+    b.flash = .12;
+    b.hitLane = lane;
+    b.hp--;
+    if (!b.hp) {
+      state.status = 'won';
+      state.items.length = state.bolts.length = state.bursts.length = 0;
+      events.push('won');
+    } else if (b.hp === b.max * 2 / 3 || b.hp === b.max / 3) {
+      b.phase++;
+      events.push(b.phase === 1 ? 'breach' : 'critical');
+    }
+  }
+
   function beginCombat(state) {
     // Start the lesson with a single target just offscreen, including when a
     // wide display had already queued a whole row of asteroids.
@@ -691,6 +872,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   }
 
   function fillTrack(state) {
+    if (state.boss) return;
     if (state.level >= COMBAT_LEVEL) return fillCombat(state);
     const items = state.items;
     while (!items.length || items[items.length - 1].x < state.width + 24) {
@@ -717,7 +899,10 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     const x = Math.max(state.level >= FLIGHT_LEVEL ? 55 : 48, Math.round(state.width * 0.22));
     // Rotation should leave the time to the next collision unchanged.
     if (state.level >= COMBAT_LEVEL && previous !== undefined) {
-      const ratio = (state.width - x - COMBAT_NOSE) / (previous - state.x - COMBAT_NOSE);
+      const oldEdge = state.boss ? state.boss.x : previous;
+      if (state.boss) state.boss.x = hangarX(state.width);
+      const newEdge = state.boss ? state.boss.x : state.width;
+      const ratio = (newEdge - x - COMBAT_NOSE) / (oldEdge - state.x - COMBAT_NOSE);
       const remap = item => { item.x = x + COMBAT_NOSE + (item.x - state.x - COMBAT_NOSE) * ratio; };
       state.items.forEach(remap);
       state.bursts.forEach(remap);
@@ -725,7 +910,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       for (const item of state.items) item.x += x - state.x;
     }
     state.x = x;
-    if (previous === undefined && state.level >= COMBAT_LEVEL) beginCombat(state);
+    if (previous === undefined && state.level === BOSS_LEVEL) beginBoss(state);
+    else if (previous === undefined && state.level >= COMBAT_LEVEL) beginCombat(state);
     fillTrack(state);
   }
 
@@ -776,6 +962,11 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       bolt.life += dt;
       if (!item.hit && item.x > nose && bolt.life < bolt.duration) continue;
       state.bolts.splice(i, 1);
+      if (item === state.boss) {
+        hitStation(state, bolt.lane, events);
+        if (state.status === 'won') return;
+        continue;
+      }
       item.pending--;
       if (item.hit || item.x <= nose) continue;
       item.hp--;
@@ -790,24 +981,27 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     for (const item of state.items) {
       if (item.hit || item.passed || item.x > nose + 1e-9) continue;
       item.passed = true;
-      if ((item.lane || 0) === lane) contact(state, item, events);
+      if ((item.lane || 0) === lane) {
+        contact(state, item, events);
+        if (state.status !== 'running') return;
+      }
     }
     state.shotDelay = Math.max(0, state.shotDelay - dt);
     if (state.status !== 'running' || state.jetpack > .75 || state.shotDelay > 1e-9) return;
-    for (const target of state.items) {
-      if (target.x > state.width) break;
-      if (target.hit || target.passed || target.type !== 'poop' || (target.lane || 0) !== lane) continue;
+    const target = state.items.find(a => a.x <= state.width && !a.hit && !a.passed &&
+      a.type === 'poop' && (a.lane || 0) === lane) || state.boss;
+    if (!target) return;
+    if (target !== state.boss) {
       // The motion for this tick has already happened, while the pack's timer
       // is decremented at the end of the tick. Keep ramming until that boundary.
       if (state.jetpack > 0 && target.x - nose <= ramReach(state, state.jetpack - dt) + 1e-9) return;
       if ((target.pending || 0) >= target.hp) return;
       target.pending = (target.pending || 0) + 1;
-      const duration = .065 + .085 * (target.x - nose) / (state.width - nose);
-      state.bolts.push({ target, y: state.y, life: 0, duration });
-      state.shotDelay = shotInterval(state.level) / (state.jetpack > 0 ? state.jetpackMultiplier : 1);
-      events.push('shot');
-      return;
     }
+    const duration = .065 + .085 * (target.x - nose) / (state.width - nose);
+    state.bolts.push({ target, lane, y: state.y, life: 0, duration });
+    state.shotDelay = shotInterval(state.level) / (state.jetpack > 0 ? state.jetpackMultiplier : 1);
+    events.push('shot');
   }
 
   function contact(state, item, events) {
@@ -853,6 +1047,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         state.hp = state.max;
         state.speed = afterLevelUp(state.speed);
         state.maxSpeed = speedLimit(state.level);
+        if (state.level === BOSS_LEVEL) beginBoss(state);
         state.status = 'level';
         events.push('level');
       }
@@ -887,8 +1082,10 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     const midpoint = FLIGHT_HEIGHT / 2;
     const inAir = Math.abs(state.y - midpoint) < 1e-9 ? Boolean(state.lane) : state.y > midpoint;
     if (state.level >= COMBAT_LEVEL) {
-      const scroll = dx * combatSpeed(state) / state.maxSpeed;
+      const scroll = state.boss ? dt * (state.boss.x - state.x - COMBAT_NOSE) / BOSS_CROSSING
+        : dx * combatSpeed(state) / state.maxSpeed;
       for (const item of state.items) item.x -= scroll;
+      if (state.boss) launchShip(state, dt, inAir ? 1 : 0);
       combat(state, dt, inAir ? 1 : 0, events);
     } else {
       for (const item of state.items) {
@@ -906,7 +1103,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         }
       }
     }
-    if (boosted) {
+    if (boosted && state.jetpack > 0) {
       state.jetpack -= dt;
       if (state.jetpack < 1e-9) state.jetpack = 0;
     }
@@ -970,7 +1167,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
 
   const api = { create, resize, jump, step, resume, isSpecial, rank, PILE_SPACING, START_SPEED, SPEED_CEILING,
     FLIGHT_LEVEL, FLIGHT_HEIGHT, JETPACK_LEVEL, JETPACK_DURATION, JETPACK_GAIN, jetpackDuration,
-    SKY_LEVEL, SPACE_LEVEL, COMBAT_LEVEL, jetpackMultiplier, shotInterval };
+    SKY_LEVEL, SPACE_LEVEL, COMBAT_LEVEL, BOSS_LEVEL, jetpackMultiplier, shotInterval };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KorgiGame = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -1069,22 +1266,67 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     });
   }
 
-  // Soft bell arpeggio, resolving to a sustained C6 chord on the reveal.
-  function flight() {
-    const melody = [
-      [0, 392], [.115, 523.25], [.23, 659.25], [.345, 784], [.50, 987.77],
-      [.70, 880], [.95, 523.25], [.95, 659.25], [.95, 784], [.95, 1046.5]
-    ];
-    return clip(1.95, .18, t => {
+  function bells(duration, volume, melody) {
+    return clip(duration, volume, t => {
       let sum = 0;
-      for (const [start, hz] of melody) {
-        const age = t - start;
+      for (let i = 0; i < melody.length; i++) {
+        const age = t - melody[i][0];
         if (age < 0 || age > 1) continue;
-        const phase = tau * hz * age;
+        const phase = tau * melody[i][1] * age;
         const envelope = Math.min(1, age / .008) * (1 - age) ** 2;
         sum += envelope * (Math.sin(phase) + .25 * Math.sin(2.003 * phase) + .10 * Math.sin(3 * phase));
       }
       return sum;
+    });
+  }
+
+  // The victory cadence answers the rising notes of the first flight.
+  function flight() {
+    return bells(1.95, .18, [
+      [0, 392], [.115, 523.25], [.23, 659.25], [.345, 784], [.50, 987.77],
+      [.70, 880], [.95, 523.25], [.95, 659.25], [.95, 784], [.95, 1046.5]
+    ]);
+  }
+  function victory() {
+    return bells(1.9, .18, [
+      [0, 392], [.1, 523.25], [.2, 659.25], [.3, 784], [.5, 1046.5],
+      [.65, 880], [.78, 987.77], [.9, 523.25], [.9, 784], [.9, 1046.5], [.9, 1318.51]
+    ]);
+  }
+
+  // Two falling pings and escaping gas, then a lower triple warning.
+  function rupture(critical) {
+    const hiss = formant(950);
+    const tones = critical ? [659, 523, 392] : [784, 523];
+    const length = tones.length * .12 + .28;
+    return clip(length, .15, t => {
+      const age = t % .12;
+      const hz = tones[Math.floor(t / .12)];
+      const envelope = Math.min(1, age / .005) * (1 - age / .12);
+      const ping = hz ? Math.sin(tau * age * (hz - 860 * age)) * envelope : 0;
+      const gas = hiss(random(), 1800 - 1200 * t / length);
+      return ping + gas * Math.min(1, t / .01) * (1 - t / length);
+    });
+  }
+
+  // Stagger three bursts, then follow the dog with a rising, fading whistle.
+  function collapse() {
+    const rumble = formant(260), crackle = formant(1100);
+    return clip(2.4, .23, t => {
+      if (t < 1.3) {
+        const age = t < .23 ? t : t < .52 ? t - .23 : t - .52;
+        const left = (t < .23 ? .23 : t < .52 ? .52 : 1.3) - t;
+        const power = Math.max(0, 1 - age / .78);
+        const air = random();
+        const noise = 2.8 * rumble(air, 90 + 190 * power) + crackle(air, 1450 * power + 360);
+        const bass = .35 * Math.sin(tau * age * (185 - 85 * age));
+        return (noise + bass) * power ** 2 * Math.min(1, age / .006, left / .006);
+      }
+      const age = t - 1.3;
+      const phase = tau * age * (300 + 420 * age);
+      const rush = crackle(random(), 650 + 1280 * age);
+      return Math.sin(Math.PI * age / 1.1) *
+        (.48 * rush + .19 * Math.sin(phase) + .09 * Math.sin(phase * 1.5));
     });
   }
 
@@ -1114,7 +1356,9 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     over: () => notes([523, 392, 330, 262], 0.15, 0.45, 0.14),
     shot: () => notes([1047], 0, .11, .047, -740),
     kill: () => notes([784, 1175], .055, .16, .08, 95),
-    lick, flight, exhaust
+    breach: () => rupture(false),
+    critical: () => rupture(true),
+    lick, flight, exhaust, collapse, victory
   };
 
   function disconnect(source) {
@@ -1264,10 +1508,15 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   }
 
   function mediaPlayer() {
-    // Reuse one element per effect. Activate them on the first player gesture
-    // so the automatic bark, whine and level fanfare also work in Safari.
+    // At the station the dog can no longer jump. Reuse that unlocked element
+    // for the four finale cues, independently of lane changes and shots.
+    const finale = new Set(['breach', 'critical', 'collapse', 'victory']);
     const urls = Object.create(null);
     let clips = Object.create(null);
+    function url(name) {
+      if (!urls[name]) urls[name] = recordings[name] ? 'data:audio/mpeg;base64,' + recordings[name] : wavURL(effects[name]());
+      return urls[name];
+    }
     function stuck({ audio, started, offset }) {
       return audio.error || (!audio.paused && !audio.ended &&
         performance.now() - started > 1000 && audio.currentTime === offset);
@@ -1281,18 +1530,22 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         release();
       }
       for (const name of [...Object.keys(recordings), ...Object.keys(effects)]) {
-        if (!urls[name]) urls[name] = recordings[name] ? 'data:audio/mpeg;base64,' + recordings[name] : wavURL(effects[name]());
-        const audio = new root.Audio(urls[name]);
-        clips[name] = { audio, started: 0, offset: 0 };
+        if (finale.has(name)) continue;
+        const audio = new root.Audio(url(name));
+        clips[name] = { name, audio, started: 0, offset: 0 };
         audio.loop = name === 'exhaust';
         audio.play().catch(() => {});
         audio.pause();
       }
     }
     function play(name, offset = 0) {
-      const clip = clips[name];
+      const clip = clips[finale.has(name) ? 'jump' : name];
       if (!enabled || !clip) return;
       const audio = clip.audio;
+      if (clip.name !== name) {
+        audio.src = url(name);
+        clip.name = name;
+      }
       clip.started = performance.now();
       clip.offset = offset;
       if (audio.currentTime !== offset) audio.currentTime = offset;
@@ -3705,7 +3958,7 @@ const HighFlight=(()=>{
         const f=clamp(bolt.life/bolt.duration),x=(s.x-15)*k;
         const y=laneY(ease(bolt.y/FLIGHT_HEIGHT))-23*k;
         const arc=(reducedMotion.matches?0:14*Math.sin(Math.PI*f))*k;
-        pulse(x+(bolt.target.x*k-x)*f,y+(laneY(bolt.target.lane)-y)*f-arc,k);
+        pulse(x+(bolt.target.x*k-x)*f,y+(laneY(bolt.lane)-y)*f-arc,k);
       }
       for(const b of s.bursts) {
         const x=b.x*k,y=laneY(b.lane);
@@ -3786,14 +4039,873 @@ const HighFlight=(()=>{
   return {build,dog};
 })();
 
+// Only the near limb of the station fits on screen. All dimensions below are
+// logical pixels, with x=0 on the line where the saucers leave the two docks.
+const Station = (function () {
+  'use strict';
+  const ink='#110e32', shadow='#292450', dark='#424078', blue='#5c61a1';
+  const steel='#8897cd', silver='#beccf3', ice='#d9faff', white='#ffffee';
+  const cyan='#50eaff', red='#fe4664', gold='#ffbc3d';
+  const clamp=x=>Math.min(1,Math.max(0,x));
+
+  function hangar({rect:r,poly:p},y,alarm) {
+    // Chamfered armour, a recessed iris and rails converging into the dark.
+    const hatch=(c,x,h,cut)=>{
+      p(c,[x,y-h+cut,x+cut,y-h,42,y-h,42,y+h,x+cut,y+h,x,y+h-cut]);
+    };
+    hatch(ink,-10,22,10);
+    hatch('#713061',-8,20,9);
+    hatch('#eb4764',-8,18,8);
+    hatch(ink,-5,16,8);
+    hatch('#382968',-3,14,7);
+    hatch('#17173e',1,12,7);
+    hatch('#08091f',6,10,5);
+    r('#271d57',34,y-12,9,24);
+    r(ink,37,y-9,6,18);
+    for(const s of [-1,1]) {
+      const rail=(c,x,v,w,h)=>r(c,x,y+s*v-(s<0?h:0),w,h);
+      rail(s<0?'#ff8b89':'#af335c',1,18,41,2);
+      rail(s<0?'#ffd4ab':'#ff8297',4,19,15,1);
+      rail(ink,5,16,24,3);
+      for(let j=0;j<4;j++){
+        const a=6+j*6,b=16;
+        p(gold,[a,y+s*b,a+4,y+s*b,a+2,y+s*19,a-2,y+s*19]);
+      }
+      rail(s<0?steel:dark,4,14,36,1);
+      for(let j=0;j<5;j++){
+        const x=1+j*7,a=12-j;
+        rail('#2462a9',x,a-1,5,3);
+        rail(alarm?red:cyan,x,a,4,1);
+        rail(white,x,a,1,1);
+      }
+      rail(s<0?silver:blue,-8,4,2,6);
+      rail(ink,30,17,8,2);
+    }
+    r(ink,39,y-21,6,42);
+    r(steel,40,y-19,4,38);
+    r(dark,41,y-16,3,33);
+    r(ink,40,y-12,3,24);
+  }
+
+  function bridge({oval:o,rect:r},x,y,size,phase) {
+    // An increasingly worried captain watches through a round canopy.
+    const disk=(c,a)=>o(c,x-a,y-a,2*a+1,2*a+1);
+    disk(ink,size+1); disk(silver,size);disk(blue,size-1);
+    disk(ink,size-2);disk(cyan,size-3);disk('#265fa7',size-4);
+    disk('#1a2e68',size-5);
+    o(ink,x-8,y-5,16,13);
+    o('#27a869',x-7,y-4,14,11);
+    o('#a0ee4c',x-7,y-4,13,9);
+    for(const s of [-1,1]){
+      const a=x+s*4;
+      r('#a3e051',a,y-6,1,4);
+      o('#edff87',a-1,y-7,3,2);
+      if(phase===2){
+        r(ink,a-2,y,3,1);r(ink,a+s-1,y-1,1,3);
+        r(cyan,a,y+2,1,3);
+      }else{
+        o(ink,a-2,y-1,3,4);r(white,a-2,y-1,1,1);
+        r(ink,a-2,y-2,3,1);r(ink,a-(phase?0:2)*s-1,y-1,2,1);
+      }
+      r('#ff9f79',a-2,y+3,2,1);
+    }
+    r(ink,x-2,y+3,3,phase?2:1);
+    r(ice,x-6,y-8,3,1);r(white,x-8,y-7,2,2);
+    r(ice,x+8,y+1,1,3);
+  }
+
+  // Gas and flame travel along the vent normal, with no gravity or buoyancy.
+  function vent({rect:r,ctx},x,y,slope,t,fire,length) {
+    const wave=Math.floor(t*13);
+    const n=length+Math.round(3*Math.sin(wave*2.7));
+    if(fire){
+      for(let i=0;i<n;i++){
+        const a=1-i/n, v=y+slope*i+Math.sin(i*.48-wave)*(1-a)*3;
+        const b=Math.round(a*(5+Math.sin(i*.7-wave)))+1;
+        r('#fd463e88',x-i,v-b-2,1,2*b+5);
+        r('#ff6134',x-i,v-b,1,2*b+1);
+        if(b>1)r('#ffd134',x-i,v-b+1,1,b*2-1);
+        if(b>3)r('#fffeab',x-i,v-1,1,3);
+      }
+    }else{
+      for(let i=0;i<20;i++){
+        const a=(i*.417+t*1.52)%1, d=n*a;
+        ctx.globalAlpha=(1-a)*.85;
+        r(i%2?ice:'#73cff9',x-d-6,y+slope*d+Math.sin(i*9)*(a*7+1),8,2+i%4);
+      }
+      ctx.globalAlpha=1;
+      r(white,x-5,y-1,6,3);
+    }
+    for(let i=0;i<8;i++){
+      const a=(i*.618+t*1.9)%1, d=(n+9)*a;
+      r(fire?gold:ice,x-d,y+d*slope+Math.sin(i*11)*a*11,2,1);
+    }
+  }
+
+  function build(paint,k,laneY,reducedMotion) {
+    const {ctx}=paint,{width:w,height:h}=ctx.canvas;
+    const H=Math.ceil(h/k), mid=Math.round((laneY(0)+laneY(1))/(2*k));
+    const lanes=[0,1].map(n=>Math.round(laneY(n)/k));
+    const eye=Math.min(18,Math.round((lanes[0]-lanes[1])/2)-21);
+    const margin=64;
+    let depth,frame,tool,cachedPhase,hull,vents;
+
+    function plate(phase) {
+      // Solve for a circle grazing the top and bottom even on tall screens.
+      const d=depth+8, radius=((mid+6)**2+d*d)/(2*d);
+      const edge=y=>Math.round(radius-Math.sqrt(radius*radius-(y-mid)**2))-8;
+      const alarm=phase===2;
+      const c=Pixels.canvas(margin+depth+2,H);
+      const art=Pixels.painter(c),{ctx,rect:r,oval:o,poly:p}=art;
+      ctx.translate(margin,0);
+      // Concentric rings separated by staggered panel seams.
+      for(let y=0;y<H;y++){
+        const x=edge(y), top=y<mid, row=Math.abs(y-mid);
+        const band=(row+9)%30, seam=band===0||band===29;
+        const line=(col,a,b)=>r(col,x+a,y,b,1);
+        line(ink,0,d+2);
+        line(top?ice:steel,2,2);
+        line(top?steel:blue,4,3);
+        line(shadow,7,5);
+        if(row%12<9)line(alarm?red:cyan,8,2);
+        if(seam)continue;
+        line(band===1?silver:band===28?blue:top?steel:'#7a7fba',12,13);
+        line(band<5?steel:dark,24,2);
+        line(silver,12,2);
+        if(band>17&&band<24){
+          line(shadow,17,8);
+          if(band%2===0)line(ink,18,6);
+        }
+        line(band===1?silver:band<24?blue:dark,27,19);
+        line(steel,27,1);
+        if(band>4&&band<17){
+          line(shadow,30,13);
+          if(band%4>1){
+            line(ice,32,3);line(gold,37,2);
+          }
+        }
+        line(dark,48,18);
+        if(band%6<3)line(steel,50,5);
+      }
+      for(const y of lanes)hangar(art,y,alarm);
+      r(ink,-9,mid-6,depth+10,13);
+      r(dark,-7,mid-5,depth+8,10);
+      r(steel,-6,mid-5,depth+8,2);
+      r(ink,-6,mid-2,depth+8,5);
+      for(let x=-4;x<depth;x+=6)r(alarm?red:gold,x,mid,4,1);
+      bridge(art,Math.round(depth*.42),mid,eye,phase);
+      vents=[];
+      if(phase){
+        for(const s of [-1,1]){
+          const y=lanes[s<0?1:0]+s*Math.round(Math.max(34,H*.105)),x=edge(y)+7;
+          vents.push({x,y,s});
+          ctx.globalCompositeOperation='source-atop';
+          // Cracks climb the curved panels, exposing glowing seams.
+          for(let j=0;j<(alarm?H*.145:H*.095);j++){
+            const v=y+s*j;
+            const u=edge(v)+8+Math.round(4*Math.sin(j*.37)+j*.16);
+            r(shadow,u-4,v,9,1);
+            r(ink,u-3,v,6,1);
+            r(alarm?'#ff5328':blue,u-1,v,alarm?3:1,1);
+            if(alarm)r(gold,u,v,1,1);
+          }
+          const crack=(c,w)=>p(c,[x,y-w,x+12,y-8-w,x+20,y+1-w,depth,y-6-w,
+            depth,y-6+w,x+20,y+1+w,x+12,y-8+w,x,y+w]);
+          crack(shadow,6);crack(ink,4);crack(alarm?'#ff5328':blue,2);
+          if(alarm)crack(gold,1);
+          o(shadow,x-10,y-9,20,18);
+          p(ink,[x-9,y-7,x,y-5,x+6,y-9,x+5,y-2,x+10,y+6,x+2,y+5,x-6,y+9,x-5,y+2]);
+          ctx.globalCompositeOperation='source-over';
+          if(alarm){
+            ctx.globalCompositeOperation='destination-out';
+            p(ink,[x-18,y-14,x+4,y-9,x,y-4,x-1,y+3,x+2,y+9,x-17,y+14]);
+            p(ink,[x-8,y+s*18,x+13,y+s*24,x+4,y+s*26,x+8,y+s*32,x-9,y+s*37]);
+            ctx.globalCompositeOperation='source-over';
+            o(red,x-3,y-6,9,13);
+            // Ejected plate, caught on a few live cables.
+            p(ink,[x-5,y+s*19,x+6,y+s*14,x+12,y+s*14,x-5,y+s*22]);
+            p('#ff885c',[x-4,y+s*19,x+6,y+s*15,x+8,y+s*15,x-4,y+s*20]);
+            p(ink,[x-7,y+s*16,x+4,y+s*20,x,y+s*27,x-12,y+s*23]);
+            p(steel,[x-7,y+s*17,x+2,y+s*20,x,y+s*23,x-10,y+s*22]);
+            r(gold,x-5,y+s*20,3,1);
+          }
+        }
+      }
+      return c;
+    }
+
+    function breakup(age) {
+      // Split the two docks and surrounding armour into tumbling fragments.
+      const progress=clamp((age-.55)/1.6);
+      ctx.globalAlpha=clamp((2.3-age)*1.3);
+      for(let y=0,i=0;y<H;y+=26,i++){
+        const n=Math.min(26,H-y), v=(y+n/2-mid)/mid;
+        ctx.save();
+        ctx.translate(Math.round(w-(depth/2+progress*(46+46*Math.cos(i*5)))*k),
+          Math.round((y+n/2+progress*(v*91+16*Math.sin(i*9)))*k));
+        ctx.rotate(progress*(i%2?1:-1)*(2+i%4));
+        ctx.drawImage(frame,margin-12,y,depth+12,n,-(depth/2+12)*k,-n*k/2,(depth+12)*k,n*k);
+        ctx.restore();
+      }
+      ctx.globalAlpha=1;
+    }
+
+    function explosions(age) {
+      for(let i=0;i<9;i++){
+        const f=(age-i*.155)/.94;
+        if(f<0||f>=1)continue;
+        const x=w-(15+(i*29)%depth+33*f)*k;
+        const y=(.11+.78*((i*5)%9)/8)*h;
+        const size=(i===4?36:24)*Math.sin(Math.PI*Math.sqrt(f))*k;
+        ctx.globalAlpha=clamp(2-2*f);
+        for(let j=0;j<9;j++){
+          const a=j*2.4+i, u=x+Math.sin(a)*size*.6,v=y+Math.cos(a)*size*.63;
+          const z=Math.round(size*(.6-j*.024));
+          paint.oval(j%2?'#ed375c':'#ff7934',u-z,v-z,2*z,2*z);
+          paint.oval('#ffcc39',u-z*.7,v-z*.7,z*1.4,z*1.4);
+          const d=(16+j*6)*k*f;
+          paint.rect(j%2?ice:gold,x+Math.cos(a)*d,y+Math.sin(a)*d,3*k,2*k);
+        }
+        paint.oval('#fffac2',x-size*.6,y-size*.6,size*1.2,size*1.2);
+      }
+      ctx.globalAlpha=1;
+    }
+
+    return function draw(s,t,destruction) {
+      const b=s.boss;
+      if(!b||destruction>=2.4)return;
+      const still=reducedMotion.matches;
+      const width=Math.round(w/k-b.x);
+      if(depth!==width){
+        depth=width;
+        frame=Pixels.canvas(margin+depth+2,H);
+        tool=Pixels.painter(frame);
+        cachedPhase=null;
+      }
+      if(b.phase!==cachedPhase){
+        cachedPhase=b.phase;
+        hull=plate(b.phase);
+      }
+      if(still)t=0;
+      const {ctx:c,rect:r,oval:o}=tool;
+      c.clearRect(0,0,frame.width,H);
+      tool.stamp(hull,0,0);
+      c.save();
+      c.translate(margin,0);
+      for(const {x,y,s} of vents)vent(tool,x,y,s*(s<0?.21:.44),t+s+1,b.phase===2,s<0?39:31);
+      for(const y of lanes){
+        const i=Math.floor(t*6)%5;
+        for(const sign of [-1,1]){
+          r(white,1+7*i,y+sign*(12-i),4,1);
+          r(b.phase===2?red:gold,31,y+sign*18,6,1);
+        }
+      }
+      const elapsed=destruction||0;
+      if(b.flash>elapsed&&!still){
+        const y=lanes[b.hitLane];
+        c.globalAlpha=clamp((b.flash-elapsed)/.12);
+        o('#54caff',-8,y-9,30,18);
+        o(ice,-6,y-6,19,12);
+        r(white,-9,y-1,28,2);
+        r(white,1,y-11,2,22);
+      }
+      c.restore();
+      if(still||elapsed<.55){
+        if(still)ctx.globalAlpha=clamp(1.45-elapsed);
+        paint.stamp(frame,(b.x-margin)*k,0,k);
+        ctx.globalAlpha=1;
+      }else breakup(elapsed);
+      if(!still&&elapsed>0)explosions(elapsed);
+    };
+  }
+  return {build};
+})();
+
+// End cards. Only the current set is cached. Both bedroom panels deliberately
+// share exactly the same painting, down to the highlights in the dog's eyes.
+const Ending = (() => {
+  'use strict';
+  const {sprite}=Pixels;
+  const ink='#41223a',dark='#301f38',brown='#76363b',hair='#a84935',copper='#dc713f',
+    gold='#ffbf5b',sun='#ffef9f',cream='#fff6d8',white='#fffff2',skin='#ffd0a1',
+    blush='#ff987c',shade='#e47560',wine='#9d3151',berry='#eb4770',pink='#ff8296',
+    petal='#ffd0b6',teal='#176683',blue='#218fac',mint='#72e7ce';
+  const {heart,star1}=Sprites.icons;
+  const sin=Math.sin,cos=Math.cos,round=Math.round,min=Math.min;
+  let cache;
+
+  function setUp(paint,frame,special,bg){
+    const {width:w,height:h}=paint.ctx.canvas;
+    const still=Pixels.painter(bg);
+    const {ctx,rect:r,oval:o,poly:p,stamp}=still;
+    const s=min(w,h),cx=w*.5,cy=h*.5;
+    let seed=217403;
+    function random(){return (seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296}
+    function sky(...colors){
+      const gr=ctx.createLinearGradient(0,0,0,h);
+      colors.forEach((col,i)=>gr.addColorStop(i/(colors.length-1),col));
+      r(gr,0,0,w,h);
+    }
+    function glow(x,y,radius,color){
+      const gr=ctx.createRadialGradient(x,y,0,x,y,radius);
+      gr.addColorStop(0,color);gr.addColorStop(1,color.slice(0,7)+'00');
+      r(gr,0,0,w,h);
+    }
+    function rays(x,y,color){
+      for(let j=0;j<20;j++){
+        const a=j*Math.PI/10,rad=w+h;
+        p(color,[x,y,x+cos(a)*rad,y+sin(a)*rad,x+cos(a+.14)*rad,y+sin(a+.14)*rad]);
+      }
+    }
+    function sparks(t,n,y0,y1,color){
+      const {rect,ctx}=paint;
+      for(let i=1;i<=n;i++){
+        const x=(i*.382%1)*w,y=(y0+(i*.713%1)*(y1-y0))*h;
+        const flash=(1+sin(t*3+i*1.7))/2;
+        ctx.globalAlpha=.35+flash*.65;
+        const a=round((i%3?2:4)*flash);
+        rect(color,x-a,y,1+a*2,1);rect(color,x,y-a-1,1,a*2+3);
+      }
+      ctx.globalAlpha=1;
+    }
+
+    if(frame===0){
+      sky('#100e38','#2e206a','#553591','#163884','#0d1946');
+      glow(w*.72,h*.52,s*.76,'#49d6ffb0');
+      for(let i=0;i<1300;i++){
+        const u=random(),v=random();
+        const y=.7-u*.35+.09*sin(u*7)+.42*(v+random()-1);
+        o(i%2?'#ff8bdf10':'#66ddff14',w*u,h*y,2+random()*14,2+random()*6);
+      }
+      for(let i=0;i<w*h/350;i++)r([white,'#8dcfff','#ffb8ff'][i%3],random()*w,random()*h,1,1);
+      const x=w*.75,y=h*.58,R=round(min(w*.253,h*.30));
+      // Sunlit atmosphere, shallows and shadowed side of the globe.
+      for(const [d,c] of [[8,'#48a2ff48'],[5,'#4acbff88'],[3,'#7eeaff'],[1,'#e1ffff']])
+        o(c,x-R-d,y-R-d,2*(R+d),2*(R+d));
+      const water=['#131945','#122061','#123394','#1856be','#188bde','#26cff1'];
+      const grass=['#151939','#143455','#125e71','#199585','#68c672','#d4e886'];
+      const fog=['#43346b','#45518f','#758cd0','#94cdf3','#d8f6ff',white];
+      for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++){
+        const a=i/R,b=j/R,z=1-a*a-b*b;
+        if(z<0)continue;
+        const depth=Math.sqrt(z);
+        const light=.76*depth-.66*a-.38*b;
+        const u=a+.26*depth,v=b-.16*a;
+        const ripple=sin(u*18+v*15)+.6*sin(u*35-v*19)+random()*.9;
+        const land=sin(u*6+v*2)+cos(v*9-u*2)+sin(u*4-v*5)+ripple*.34>.38;
+        const cloud=cos(v*39+sin(7*u)*2+depth*7)+.5*sin(33*u+v*14)+ripple*.31>1.17;
+        const index=Math.max(0,min(5,Math.floor(light*3.4+1.9+ripple*.18)));
+        const c=cloud?fog[index]:land?(index<2&&random()>.967?gold:grass[index]):water[index];
+        r(z<.07&&light>0?'#abffff':c,x+i,y+j,1,1);
+      }
+      return t=>{
+        sparks(t,24,0,.92,cream);
+        const k=min(w*.45/100,h*.31/60);
+        const x=w*(.21+.11*min(1,t/3)),y=h*(.42+.06*min(1,t/3))+2*sin(t*4);
+        for(let i=0;i<30;i++){
+          const a=(i*.37+t*.61)%1;
+          paint.rect(i%3?gold:white,x-(25+a*96)*k,y+(sin(i*4)*12-19*a)*k,4*k,1.5*k);
+        }
+        paint.ctx.save();
+        paint.ctx.translate(round(x),round(y));paint.ctx.rotate(.23);
+        paint.stamp(SpaceDog.fly(t,false,special),-54*k,-30*k,k);
+        paint.ctx.restore();
+      };
+    }
+
+    if(frame===1){
+      // A low bed with a patchwork quilt, sun through a tall window.
+      sky('#c57081','#ffc28e','#ffe399','#dc8262');
+      const base=round(h*.588),u=min(w*.0053,h*.0061);
+      for(let x=0;x<w;x+=16){
+        r('#fd83842d',x,0,5,base);
+        for(let y=x%32;y<base;y+=31)o('#ffe49866',x+8,y,3,3);
+      }
+      r('#ac5661',0,base-9,w,10);r('#ffd492',0,base-8,w,5);r(cream,0,base-9,w,2);
+      for(let i=0;i<8;i++){
+        const y=round(base+h*.043*i*(1+i*.08));
+        r('#b45952',0,y,w,h-y);r('#ffc184',0,y+2,w,h-y);
+        r(i%2?'#f7a16b':'#ec965e',0,y+4,w,h-y);
+        for(let j=0;j<18;j++)r('#bd655a42',random()*w,y+5+random()*7,4+random()*20,1);
+      }
+      const winW=round(w*.38),winH=round(h*.37),left=round(w*.08),top=round(h*.105);
+      r('#c26559',left-6,top-5,winW+12,winH+16);
+      r(cream,left-4,top-3,winW+8,winH+9);
+      const vista=ctx.createLinearGradient(0,top,0,top+winH);
+      vista.addColorStop(0,'#5daae1');vista.addColorStop(.58,'#b7fcf4');vista.addColorStop(1,sun);
+      r(vista,left,top,winW,winH);
+      ctx.save();ctx.beginPath();ctx.rect(left,top,winW,winH);ctx.clip();
+      for(let i=0;i<20;i++)o('#fffde4',left+random()*winW,top+winH*(random()*.54+.32),6+random()*26,5);
+      for(let i=0;i<40;i++)o(i%2?'#9bd57e':'#c3da72',left-8+random()*winW,top+winH*(random()*.20+.75),27,37);
+      ctx.restore();
+      r(cream,left+winW/2-2,top,4,winH);
+      r(cream,left,top+winH*.46,winW,4);
+      r('#db966c',left-10,top+winH+3,winW+20,7);r(cream,left-10,top+winH+2,winW+20,4);
+      for(const [x,d] of [[left,1],[left+winW,-1]]){
+        ctx.save();ctx.translate(x,top);ctx.scale(d,1);
+        for(const [a,c] of [[0,'#a74662'],[2,'#dc6077'],[5,'#ff8792'],[9,'#ffac98']]){
+          p(c,[-12,-11,winW*.26-a,-11,winW*.23-a,winH*.30,4-a,winH*.7,11-a,winH+6,-13,winH+6]);
+        }
+        r(gold,-14,winH*.68,20,7);r(sun,-14,winH*.68,20,3);
+        ctx.restore();
+      }
+      // Framed constellation and a little bear peeking over the quilt.
+      const bed=round(w*.555),y=base-29*u;
+      const a=round(w*(w<h?.82:.69)),b=round(min(y-24*u,h*.31));
+      r('#b8654e',a-21*u,b-17*u,42*u,30*u);
+      r('#fff1bd',a-20*u,b-16*u,40*u,28*u);
+      r('#a373ac',a-18*u,b-14*u,36*u,24*u);
+      o(sun,a-12*u,b-11*u,13*u,13*u);o('#a373ac',a-8*u,b-13*u,12*u,13*u);
+      for(let i=0;i<3;i++)stamp(star1,a+(i*10-11)*u,b+(i===2?-12:i===1?-6:2)*u,.28*u);
+      // Wooden bed, pillow and cover.
+      r('#9e4b46',bed+3,y+15*u,w,23*u);r('#fdaa5b',bed+6,y+16*u,w,20*u);
+      r('#b25956',w-13*u,y-35*u,18*u,60*u);o('#ea9761',w-13*u,y-41*u,19*u,16*u);
+      r('#e78254',w-11*u,y-28*u,12*u,46*u);r('#fdb765',w-11*u,y-28*u,3*u,46*u);
+      o('#d97b64',w-50*u,y-8*u,44*u,20*u);o(cream,w-50*u,y-10*u,44*u,17*u);
+      o(white,w-49*u,y-10*u,39*u,12*u);
+      ctx.save();ctx.translate(round(w-(w<h?15:31)*u),round(y-8*u));ctx.scale(u,u);
+      for(const x of [-10,10]){o('#aa5949',x-4,-12,9,10);o(pink,x-2,-10,5,6)}
+      o('#a85948',-12,-10,24,21);o('#ef9754',-11,-9,22,18);o('#ffe0a2',-6,-1,12,9);
+      r(ink,-2,0,4,3);r(ink,0,2,1,3);
+      for(const x of [-6,6]){o(ink,x-1,-4,3,4);r(white,x,-4,1,1)}
+      ctx.restore();
+      o('#ffaa86',bed,y,44*u,30*u);r(cream,bed+19*u,y,w,22*u);
+      o('#39a9b5',bed-3*u,y,42*u,31*u);r('#2690a7',bed+15*u,y,w,31*u);
+      r('#50cebe',bed+7*u,y+2*u,w,24*u);r('#8de9cc',bed+8*u,y,w,7*u);
+      for(let i=0;bed+11*u+i*17*u<w;i++)stamp(star1,bed+11*u+i*17*u,y+11*u,u*.45);
+      r('#d4fff1',bed+6*u,y+24*u,w,2*u);
+      r('#ac554c',bed,y-2*u,7*u,44*u);r('#f3985c',bed+u,y,5*u,40*u);
+      o('#bd6f48',bed-u,y-7*u,9*u,10*u);o('#ffcb74',bed-u,y-8*u,9*u,9*u);
+      r(cream,bed+u,y-7*u,3*u,2*u);
+      const rug=round(h*.70);
+      for(const [d,c] of [[0,'#ab554e'],[2,'#ce535d'],[6,'#ffe297'],[8,'#ea6061'],[11,'#ff8e72']])
+        o(c,cx-w*.48+d,rug-h*.115+d,w*.96-2*d,h*.23-2*d);
+      for(let j=0;j<68;j++){
+        const angle=j*Math.PI/34;
+        r('#ffd797',cx+(w*.48-15)*cos(angle),rug+(h*.115-15)*sin(angle),3,2);
+      }
+      p('#ffffaf30',[left,top+winH,left+winW,top+winH,w*.9,h,w*.14,h]);
+      glow(w*.26,h*.39,h*.44,'#fff9b87d');
+      // Bunting of round lights hung over the bed.
+      for(let i=0;i<w;i++){
+        const v=round(h*(.044+.126*Math.abs(sin(Math.PI*i/w*2))));
+        r('#90425a',i,v,1,2);
+        if(i%27===15){
+          r('#794c57',i-1,v+2,3,3);
+          o('#fff69355',i-7,v,15,15);o(gold,i-3,v+4,7,8);o(cream,i-2,v+4,5,6);
+        }
+      }
+      const k=min(w*.46/83,h*.36/102),dogK=min(w*.39/68,h*.251/68);
+      for(const [x,width] of [[w*.3,57*dogK],[w*.7,78*k]])
+        o('#9d3e516b',x-width*.5,h*.69-4,width,8);
+      // Mirror the portrait so the pup faces his friend, not the curtains.
+      ctx.save();ctx.translate(round(w*.30),round(h*.69));ctx.scale(-1,1);
+      stamp(Corgi.portrait(.22,special,false,false),-33*dogK,-66*dogK,dogK);
+      ctx.restore();
+      stamp(girl(),w*.70-43*k,h*.69-101*k,k);
+      stamp(heart,w*.485,h*.477,s/430);
+      stamp(heart,w*.46,h*.453,s/690);
+      return null;
+    }
+
+    if(frame===3){
+      sky('#80365f','#e96c66','#ffcd75','#ec7458','#80365f');
+      glow(cx,cy,s*.49,'#fff78d');rays(cx,cy,'#ffe7a636');
+      const k=min(w*.79/108,h*.48/94);
+      const face=dad(false),wink=dad(true);
+      return t=>{
+        sparks(t,35,.18,.84,cream);
+        paint.stamp(t%3.8>3.65?wink:face,cx-51*k,cy-45*k,k);
+      };
+    }
+
+    if(frame===4){
+      // A tiny level one on Dad's laptop. Cool light from the screen and
+      // warm light through the window pick out opposite edges of his chair.
+      sky('#0b0c25','#161743','#332660','#142041','#110f2b');
+      const k=min(w/187,h/123),table=round(h*.611+10*k);
+      const left=w*.57,top=h*.085;
+      r('#090f29',left-6,top-5,w,table-top-18*k);r('#282873',left,top,w,table-top-25*k);
+      for(let i=0;i<110;i++)r('#a8c4ff',left+random()*w*.42,top+random()*(table-top-k*27),1,1);
+      const d=round(18*k);
+      o('#fff8c7',w*.83,top+h*.035,d,d);o('#282873',w*.83+d*.27,top+h*.035-d*.12,d,d);
+      for(let i=0;i<2;i++)for(let x=left;x<w;x+=11){
+        const y=table-(random()*19+29-i*5)*k;
+        r(i?'#121434':'#191b4e',x,y,11,table-y);
+        for(let j=0;j<4;j++)if(random()>.42)r(j%2?'#576ac9':'#ef9b6e',x+2+j%2*4,y+3+5*(j>>1),2,3);
+      }
+      r('#0c0f2c',w*.78,top,5,table-top);r('#10122d',left-8,table-27*k,w,8*k);
+      r('#493966',left-8,table-27*k,w,2*k);
+      for(let i=0;i<8;i++){
+        const a=i*6*k,dh=(12+(i*7%5))*k;
+        r(['#30406d','#694475','#416385','#813b5e'][i%4],a,h*.32-dh,5*k,dh);
+        r('#bb7c8f',a,h*.32-4*k,5*k,k);
+      }
+      r('#111028',0,h*.32,51*k,4*k);
+      r('#482948',0,table-7*k,w,21*k);r('#2c1d3d',0,table+11*k,w,h);
+      r('#924153',0,table+9*k,w,2*k);r('#231331',0,table+13*k,w,3*k);
+      const screen=round(w*.636),sw=round(k*56),sh=round(k*34);
+      glow(screen,table-18*k,k*74,'#499effaa');
+      r('#151139',screen-sw/2-3,table-sh-4,sw+6,sh+7);
+      r('#70d4f5',screen-sw/2,table-sh,sw,sh);
+      r('#fff4ab',screen-sw/2,table-sh*.59,sw,sh*.38);
+      for(let i=0;i<17;i++)o(i%2?'#68c95d':'#3e9b65',screen+sw*(i/17-.50),table-sh*(.44+random()*.2),k*6,k*13);
+      r('#4f992f',screen-sw*.5,table-sh*.37,sw,sh*.37);
+      r('#fdc075',screen-sw*.5,table-sh*.32,sw,sh*.235);
+      stamp(Corgi.portrait(.25,special,false,false),screen-9*k,table-24*k,18*k/68);
+      stamp(heart,screen+7*k,table-23*k,k*.31);
+      p('#aba5d2',[screen-sw*.5,table,screen+sw*.5,table,screen+sw*.61,table+7*k,screen-sw*.61,table+7*k]);
+      for(let j=0;j<3;j++)for(let i=-6;i<7;i++)r('#463e74',screen+(4*i-2)*k,table+1+j*2*k,3*k,k);
+      const mug=w*.908;
+      o('#d1755d',mug+1*k,table-9*k,10*k,8*k);o('#5b3658',mug+3*k,table-7*k,6*k,4*k);
+      r('#a23f57',mug-6*k,table-10*k,12*k,13*k);r('#f27a6f',mug-6*k,table-9*k,9*k,11*k);
+      r('#ffe3a2',mug-6*k,table-10*k,12*k,2*k);stamp(heart,mug-5*k,table-7*k,.37*k);
+      glow(screen,table-16*k,k*52,'#63dcff4a');
+      // Chair pedestal and the edge of the desk in the foreground.
+      const seat=round(table+39*k),back=round(w*.30-14*k),floor=seat+29*k;
+      r('#15102d',0,floor-11*k,w,h);
+      o('#100d23',back-50*k,floor-4*k,124*k,16*k);
+      r('#18132c',screen+25*k,table+14*k,7*k,floor-table-18*k);
+      r('#18132c',back-4*k,seat,8*k,floor-seat);
+      o('#0f112b',back-29*k,floor-2*k,59*k,7*k);
+      o('#100f2b',back-30*k,seat-7*k,69*k,13*k);
+      o('#201532',back-29*k,seat-8*k,67*k,10*k);
+      for(const i of [1,0]){
+        const x=back+(20+i*14)*k;
+        r(i?'#191530':'#24203c',x,seat-4*k,12*k,floor-seat);
+        o('#100d23',x,floor-6*k,18*k,8*k);
+        r('#393059',x,floor-6*k,9*k,2*k);
+      }
+      // Slouched over the keyboard.
+      ctx.save();ctx.translate(round(w*.30),table);
+      const body=min(w/150,h/123);
+      ctx.scale(body,body);
+      p('#201938',[-27,24,-22,-9,-8,-21,10,-19,21,-11,28,-1,38,1,37,8,7,9,10,26]);
+      p('#1d4167',[-15,-14,8,-20,22,-9,27,0,38,2,37,7,14,7]);
+      p('#3889a1',[5,-18,11,-18,23,-7,27,0,38,2,37,4,25,2,20,-4]);
+      p('#8addda',[11,-18,23,-8,26,-1,21,-6]);
+      o('#a15054',31,0,12,7);o('#ffa477',32,0,11,4);
+      o('#54314c',-18,-44,37,33);o('#97505b',-5,-39,25,27);
+      p('#ffbc82',[14,-38,18,-34,19,-28,22,-26,21,-24,19,-24,18,-18,12,-16,11,-29]);
+      o('#100f2b',-21,-52,39,34);o('#1d1736',-20,-51,38,24);
+      p('#100f2b',[-19,-37,-22,-45,-18,-43,-17,-49,-11,-51,-7,-56,-3,-53,7,-54,5,-51,17,-49,21,-42,17,-34,12,-24,4,-21,-8,-18]);
+      p('#534263',[3,-51,13,-50,21,-43,18,-33,17,-41,13,-44,15,-40,9,-45,10,-42]);
+      p('#9ec8e1',[11,-50,19,-46,21,-42,19,-36,18,-42]);
+      o('#be6967',8,-30,6,8);o('#ffd389',10,-30,4,7);
+      r('#091631',11,-33,10,2);r('#86ddff',19,-32,3,4);
+      p('#132545',[-17,-16,2,-19,12,-16,1,-7,-19,-9]);r('#387299',-14,-16,17,2);
+      o('#201533',-38,-7,51,30);r('#201533',-38,5,51,27);r('#423152',-38,7,48,22);
+      o('#55345a',-37,-5,46,16);r('#281c40',-34,6,43,24);
+      ctx.restore();
+      return t=>{
+        for(let i=0;i<10;i++)paint.rect('#ffd8b878',mug+sin(i*.55+t*3)*k*2,table-(12+i)*k,k*2,k);
+      };
+    }
+
+    if(frame===5||frame===6){
+      const gift=frame===5,y=h*(gift?.454:.5);
+      if(gift)sky('#36206e','#8144ab','#ef779c','#ffb381','#ae427a');
+      else sky('#152963','#266eb6','#4be7e2','#356bbc','#302364');
+      glow(cx,y,s*.71,'#fffca4ce');rays(cx,y,'#fff2b529');
+      // A few tiers of scalloped clouds around the dedication.
+      for(let j=0;j<3;j++){
+        const color=['#fff9cd','#ffe1c1','#ffa699'][j];
+        r(color,0,h*(.76+.06*j),w,h);
+        for(let i=0;i<w;i+=10){
+          const a=32+random()*38;
+          o(color,i-a*.5,h*(.76+.06*j)-a*(.2+.65*Math.abs(i/w-.5)),a,a*1.6);
+        }
+      }
+      const k=min(s/146,h/225);
+      if(gift){
+        for(const d of [-1,1]){
+          ctx.save();ctx.translate(round(cx),round(y));ctx.scale(d*k,k);
+          for(let j=2;j>=0;j--){
+            const x=58-j*6,v=6*j-12;
+            p('#803e76',[11,v+6,x,v-7,x-2,v+2,x-12,v+11,21,v+16]);
+            p('#d7cbff',[12,v+6,x-2,v-5,x-4,v+2,x-12,v+10,20,v+15]);
+            p(cream,[12,v+6,x-2,v-5,x-5,v-1,x-10,v+3,23,v+10]);
+          }
+          ctx.restore();
+        }
+        stamp(heart,cx-34*k,y-32*k,4*k);
+        for(const [a,b,size] of [[0,3,13],[-9,-3,5],[-3,-7,5],[3,-7,5],[9,-3,5]])
+          o(cream,cx+(a-size/2)*k,y+(b-size/2)*k,size*k,size*k);
+      }else{
+        o('#8d453d',cx-52*k,y+36*k,104*k,14*k);o(gold,cx-52*k,y+34*k,104*k,13*k);
+        o(sun,cx-50*k,y+34*k,100*k,9*k);
+        for(const d of [-1,1])for(let i=0;i<8;i++){
+          const a=i*.225-.5;
+          const x=cx+d*(45*cos(a)+6)*k,v=y-40*sin(a)*k;
+          stamp(star1,x-7*k,v-7*k,k*.58);
+        }
+      }
+      return t=>{
+        sparks(t,42,.06,.86,white);
+        if(!gift){
+          const dog=Corgi.portrait(t,special,false,false),z=k*1.2;
+          paint.stamp(dog,cx-33*z,y-40*k,z);
+          for(let i=0;i<52;i++){
+            const x=(i*.382%1)*w;
+            if(Math.abs(x-cx)<42*k)continue;
+            paint.rect([gold,berry,mint,cream][i%4],x+sin(t*3+i)*6,h*((i*.67+t*.18)%1),2,4);
+          }
+        }
+      };
+    }
+
+    return walk(paint,still,w,h,special,random,sky,glow,sparks);
+  }
+
+  function bow({poly:p,rect:r,oval:o},x,y){
+    for(const d of [-1,1]){
+      p(wine,[x,y-2,x+d*9,y-7,x+d*13,y-6,x+d*12,y+5,x+d*8,y+7,x,y+2]);
+      p(berry,[x,y-2,x+d*9,y-6,x+d*12,y-5,x+d*11,y+4,x+d*7,y+5,x,y+1]);
+      p(pink,[x+d*2,y-2,x+d*9,y-6,x+d*11,y-4,x+d*5,y-2,x+d*7,y]);
+      r(petal,x+d*8-1,y-4,2,1);
+    }
+    o(wine,x-4,y-4,8,9);o(berry,x-3,y-3,6,6);r(pink,x-2,y-2,4,2);
+  }
+
+  function girl(){
+    return sprite(86,104,paint=>{
+      const {rect:r,poly:p,oval:o}=paint;
+      // Slippers, tucked knees and starry pink pyjamas.
+      o(wine,55,80,27,19);o(pink,56,81,25,15);o(petal,68,81,11,9);
+      o(teal,13,73,55,29);o(blue,14,74,54,23);o(mint,14,74,46,16);
+      p('#379aa3',[44,76,45,95,36,99,29,100,36,96,39,89]);
+      o('#d5ffe8',20,78,11,5);o('#d5ffe8',47,77,13,5);
+      o(ink,12,16,63,58);o(brown,16,24,57,48);
+      p(wine,[23,52,55,48,65,57,68,74,70,83,60,88,26,88,20,75]);
+      p(berry,[22,55,47,50,62,54,66,73,68,81,58,86,26,85,21,76]);
+      p(pink,[23,55,50,52,62,63,58,75,64,80,51,83,27,82,24,72]);
+      for(const [x,y] of [[35,78],[53,79],[63,66]]){r(cream,x-2,y,5,1);r(cream,x,y-2,1,5)}
+      // Turned a little to the left, looking down at the dog.
+      o(brown,6,10,64,50);o(hair,8,10,62,45);
+      o(shade,9,16,54,45);o(skin,10,18,51,41);o('#ffe0b0',11,25,45,31);
+      o(shade,55,34,11,14);o(skin,57,35,8,10);o(blush,57,38,5,5);
+      p(brown,[7,34,9,19,17,11,35,6,53,9,68,23,71,41,61,33,57,40,52,32,49,35,35,23,37,29,27,23,28,29,17,32,20,27,13,33]);
+      p(hair,[7,32,10,18,18,10,36,7,53,10,65,18,69,34,59,28,58,35,48,23,48,30,31,17,35,24,26,19,19,27,20,23]);
+      p(copper,[10,24,13,16,29,10,43,9,56,14,61,22,51,16,51,19,43,15,37,15,42,19,29,15,21,22,23,17,16,22,18,18]);
+      r(gold,17,16,4,2);r('#ffc56e',23,14,6,2);r(gold,46,14,5,2);
+      o(brown,47,3,22,18);o(hair,48,3,20,15);o(copper,51,4,13,6);r(gold,54,4,5,2);
+      bow(paint,57,14);
+      for(const x of [19,42]){
+        p(brown,[x-5,34,x-3,31,x+3,31,x+5,34,x+2,33,x-2,33]);
+        o(dark,x-5,35,10,12);o('#985243',x-4,41,8,5);o(dark,x-4,36,7,8);
+        r(white,x-3,36,4,4);r(sun,x+1,43,2,2);
+        o(blush,x-6,47,11,4);r('#ffb38b',x-4,47,5,1);
+      }
+      r(shade,28,45,3,1);
+      p(ink,[24,49,28,50,36,49,34,55,31,57,27,56]);
+      o(berry,27,52,7,4);r(pink,29,52,4,2);
+      // Two fists tucked under her cheeks.
+      for(const [x,d] of [[17,-1],[44,1]]){
+        o(wine,x-8,60,19,20);o(berry,x-7,59,17,18);o(pink,x-6,60,15,13);
+        o(wine,x-7,54,16,13);o(cream,x-6,55,14,10);
+        o(brown,x-6,51,14,11);o(shade,x-5,51,12,10);o(skin,x-5,51,11,8);
+        o(blush,x-3*d,53,4,5);o('#ffe0b0',x-3*d,53,4,4);
+        r(white,x-3,63,6,1);
+      }
+    },ink,1);
+  }
+
+  function dad(blink){
+    return sprite(108,96,({rect:r,oval:o,poly:p})=>{
+      // Blue hoodie, raised hand and a little paw on the chest.
+      p('#183b5c',[10,91,16,70,35,57,64,57,79,71,89,79,78,92,64,94,23,94]);
+      p(teal,[11,90,17,72,37,58,60,58,76,70,85,79,74,91,62,93,26,93]);
+      p(blue,[19,89,23,68,38,63,49,72,63,62,73,71,65,82,65,92,26,92]);
+      o(teal,17,55,57,20);o(blue,20,54,52,17);
+      p(mint,[17,65,25,56,35,56,22,66,17,83,13,85]);
+      for(const x of [36,56]){r(teal,x-1,70,4,16);r(cream,x,71,2,14)}
+      o(cream,42,82,9,7);for(const [x,y] of [[40,79],[43,76],[48,76],[51,79]])o(cream,x,y,3,4);
+      // A simple, fictional father until a portrait is available.
+      o(shade,33,43,28,26);o(brown,18,6,57,60);o(skin,20,8,54,52);
+      o(shade,14,34,10,15);o(skin,15,35,8,10);o(shade,70,34,9,13);
+      o(blush,17,37,5,6);
+      p(brown,[18,38,23,38,28,47,37,51,43,47,56,47,62,50,71,43,73,35,75,38,71,55,59,66,41,67,26,59]);
+      p(hair,[27,48,36,53,34,51,44,55,61,55,68,49,66,55,57,63,41,63,30,56]);
+      p(ink,[39,50,48,51,60,50,56,56,51,59,45,58]);
+      p(white,[41,50,49,51,58,50,56,53,44,53]);r(pink,46,55,8,2);
+      // Tousled hair with a single sunlit lock.
+      p(dark,[18,39,13,24,14,16,10,12,23,12,33,4,45,6,59,2,56,6,69,5,66,10,74,15,76,26,72,34,68,23,52,18,40,24,40,20,26,25,23,39]);
+      p(brown,[18,31,15,18,13,14,24,14,35,6,45,7,56,4,52,9,65,6,61,10,71,14,74,24,66,19,52,15,42,21,43,17,24,22,22,31]);
+      p(hair,[18,19,29,14,27,12,43,9,38,13,57,9,52,12,65,14,52,13,45,16,47,13,36,17,37,14]);
+      r(copper,31,12,6,2);r(copper,49,10,4,2);
+      r(ink,19,33,53,3);r(shade,47,43,5,2);
+      for(const x of [36,62]){
+        p(brown,[x-8,27,x-5,24,x+4,24,x+7,27,x+2,26,x-4,26]);
+        o(blush,x-6,44,11,4);o(dark,x-12,28,23,18);o('#fff2cd',x-9,30,18,14);
+        if(blink)r(dark,x-4,37,8,2);
+        else{o(dark,x-4,33,7,9);r(white,x-3,34,3,3);r(hair,x-2,40,3,1)}
+        r(white,x-7,32,3,2);
+      }
+      o('#22486c',74,63,23,28);o(blue,76,62,20,24);r(mint,76,62,18,4);
+      for(const [x,y] of [[76,38],[83,31],[90,30],[97,36]]){
+        o(brown,x,y,8,20);o(skin,x+1,y+1,6,18);r('#ffe8b7',x+2,y+2,3,3);
+      }
+      o(brown,75,43,29,22);o(shade,76,44,27,20);o(skin,76,42,26,18);
+      p(shade,[79,51,85,47,92,48,85,51,86,57]);
+      o(brown,70,46,14,13);o(skin,71,47,12,11);
+    },ink,1);
+  }
+
+  function walk(paint,still,w,h,special,random,sky,glow,sparks){
+    const {rect:r,oval:o,poly:p}=still;
+    const s=min(w,h),cx=w*.5,horizon=round(h*.497);
+    const path=(v)=>cx+sin(v*9)*w*.05*(1-v);
+    sky('#472874','#cd5b8d','#ffac6a','#ffe77d','#b99439','#38774a','#18403f');
+    glow(cx,h*.42,s*.52,'#fff37c');
+    for(let i=0;i<70;i++){
+      const x=random()*w,y=random()*h*.43;
+      o('#ffcc8f50',x-24,y-6,32,8);o('#ffcc8f50',x-7,y-9,24,10);r('#ffe8a682',x-28,y,42,2);
+    }
+    const R=round(s*.116),sunY=round(h*.417);
+    for(const [k,c] of [[1.52,'#ffe8894d'],[1.23,'#fffbb060'],[1,cream]])
+      o(c,cx-R*k,sunY-R*k,2*R*k,2*R*k);
+    for(let i=0;i<3;i++){
+      for(let x=0;x<w;x++){
+        const d=Math.abs(x/w-.5),u=x/w*Math.PI;
+        const y=round(horizon+h*(i*.024-d*(.33-i*.054)+.017*sin(11*u+3*i)+.021*cos(u*5+2*i))+random()*2);
+        r(['#dc7472','#af5870','#624c67'][i],x,y,1,h-y);
+        if(i===2&&x%4===0){
+          const a=round((.022+random()*.086)*s*(.22+2*d));
+          p('#624c67',[x-a*.26,y+1,x,y-a,x+a*.26,y+1]);
+        }
+      }
+    }
+    const fields=['#ffc451','#e9bb43','#bcb644','#77a546','#3b8054','#285449'];
+    for(let y=horizon;y<h;y++){
+      const v=(y-horizon)/(h-horizon),a=2+v*w*.71;
+      r(fields[Math.floor(v*fields.length)],0,y,w,1);
+      const x=path(v);
+      r(['#fff692','#ffd16e','#f5a257','#ec8054','#ad5046'][Math.floor(v*5)],x-a*.5,y,a,1);
+      for(let j=0;j<w/20;j++){
+        const u=random()*w;
+        if(Math.abs(x-u)<a*.49){
+          if(random()<.36)r(random()<.5?'#fff5b258':'#77295324',u,y,1+v*9,1+v*2);
+        }else{
+          const b=2+random()*v*11;
+          p(random()<.4?'#ffde5c':'#30744a66',[u-3*v,y+1,u-2*v,y-b,u+v*3,y+1]);
+          if(random()<.10){
+            o(random()<.6?cream:pink,u-v*4,y-b,1+v*9,1+v*5);r(gold,u,y-b+1,2*v,2*v);
+          }
+        }
+      }
+    }
+    // Warm rim light on the two trees framing the path.
+    for(let d=0;d<2;d++){
+      const {ctx}=still;
+      ctx.save();
+      if(d){ctx.translate(w,0);ctx.scale(-1,1)}
+      const b=min(w*.11,h*.16),y=h*.64;
+      p('#422743',[0,y-3,0,y*.38,b*.34,y*.61,b*.44,y*.46,b*.14,y*.28,b*1.1,y*.31,
+        b*.89,y*.55,b*2,y*.39,b*1.74,y*.54,b*.92,y*.65,b*1.02,y*.93,b*1.46,y,b*.51,y+5]);
+      p('#ba5753',[b*2,y*.39,b*1.74,y*.54,b*.92,y*.65,b*1.02,y*.93,b*1.46,y,
+        b*.72,y*.93,b*.57,y*.66,b*.68,y*.60,b*1.39,y*.53]);
+      p('#ff9b5b',[b*1.73,y*.49,b*1.64,y*.55,b*.92,y*.65,b*1.02,y*.93,b*.84,y*.83,b*.75,y*.64]);
+      function cluster(x,y,a){
+        const colors=['#ffa755','#df6850','#9f4859','#67395c','#382d50'];
+        for(let l=0;l<colors.length;l++){
+          const X=x-l*a*.108,Y=y-l*a*.065,c=colors[l];
+          o(c,X-a,Y-a*.60,a*2,a*1.2);
+          for(let j=0;j<20;j++){
+            const angle=j*.314,u=X+a*.90*cos(angle),v=Y+a*.5*sin(angle),size=a*(.17+.28*random());
+            o(c,u-size*.5,v-size*.41,size,size*.84);
+            if(l>2){
+              r(colors[l-1],u+1,v,4,2);r(colors[l-1],u-1,v+2,3,2);
+            }
+          }
+        }
+      }
+      for(let i=0;i<h*.30;i+=b*.6)cluster(b*(.41+random()*.5),i,1.43*b);
+      cluster(b*1.91,h*.24,b*1.12);
+      cluster(b*.54,h*.325,b*.89);
+      cluster(b*.38,y,b*.95);
+      cluster(0,y+b*.34,b*.78);
+      ctx.restore();
+    }
+    glow(cx,h*.467,s*.4,'#fff79191');
+    const puppy=Corgi.sleep(0,special,.22);
+    const steps=Array.from({length:8},(_,i)=>girlBack(i));
+    const {ctx,stamp,oval}=paint;
+    return t=>{
+      const progress=1-Math.exp(-t*.21);
+      const v=.555-.355*progress;
+      const feet=round(horizon+(h-horizon)*v);
+      const k=min(w/170,h/264)*(1-.57*progress);
+      const phase=t*5.7,x=path(v),gx=x+k*27,dx=x-k*33;
+      for(const mid of [gx,dx])oval('#7b334c89',mid-24*k,feet-3*k,48*k,8*k);
+      const step=Math.floor(phase*4/Math.PI)%8;
+      stamp(steps[step],gx-32*k,feet-(94+Math.abs(sin(phase))*2)*k,k);
+      // The first rear view of the nap has both feet right under the rump.
+      // Swing one foot at a time, keeping the tail and the scarf intact.
+      const sway=sin(phase*1.5);
+      const body=round(feet-(58+Math.abs(sway))*k);
+      const left=round(dx-34*k+sway*k*1.6),mid=left+round(34*k),y=body+round(49*k);
+      for(const d of [-1,1]){
+        const lift=round(Math.max(0,d*sway)*5*k);
+        ctx.drawImage(puppy,d<0?0:34,49,34,15,d<0?left:mid,y-lift,mid-left,round(15*k));
+      }
+      ctx.drawImage(puppy,0,0,68,49,left,body,round(68*k),y-body);
+      sparks(t,35,.49,.93,sun);
+    };
+  }
+
+  function girlBack(step){
+    const swing=sin(step*Math.PI/4);
+    return sprite(64,100,paint=>{
+      const {rect:r,poly:p,oval:o}=paint;
+      for(const d of [-1,1]){
+        const x=32+9*d,lift=round(Math.max(0,swing*d)*7);
+        r(teal,x-6,61,12,27-lift);r(blue,x-5,61,9,24-lift);
+        r(mint,x-4,63,3,14-lift);r(cream,x-5,81-lift,10,5);
+        o(wine,x-8,84-lift,16,11);o(berry,x-7,84-lift,14,9);
+        r(cream,x-6,91-lift,12,2);if(lift>2)r(brown,x-6,88-lift,12,4);
+        const hand=32+d*(23+round(swing*3)),y=64+round(swing*d*4);
+        o(shade,hand-4,y-4,9,9);o(skin,hand-3,y-3,7,6);
+        p(wine,[32+d*17,37,hand+d*5,y-2,hand-d*6,y-2,32,51]);
+        p(pink,[32+d*17,38,hand+d*4,y-5,hand-d*5,y-5,32,50]);
+        r(cream,hand-4,y-6,9,3);
+      }
+      p(wine,[16,37,49,37,49,56,54,70,12,70,16,55]);
+      p(berry,[17,37,48,37,48,56,52,68,14,68,17,55]);
+      p(pink,[17,37,43,37,45,56,49,64,16,64,18,55]);r(petal,15,64,35,3);
+      o(wine,14,35,36,17);o(berry,15,34,34,16);
+      o(brown,9,9,46,36);o(hair,10,9,44,30);
+      p(brown,[9,26,54,26,56,42,50,45,46,40,44,45,35,47,24,44,21,47,12,44,7,40]);
+      p(hair,[11,24,52,24,54,40,49,38,47,32,42,42,33,44,35,38,26,42,21,36,20,42,9,39]);
+      p(copper,[10,26,12,17,22,10,39,9,50,15,54,27,42,20,36,22,30,18,22,23,22,19]);
+      r(gold,17,16,6,2);r(gold,40,15,6,2);
+      o(brown,10,2,21,16);o(hair,11,2,19,14);o(copper,15,3,12,5);
+      bow(paint,20,14);
+    },dark,1);
+  }
+
+  function draw(paint,frame,time,special,reducedMotion){
+    if(frame===2)frame=1;
+    const {width:w,height:h}=paint.ctx.canvas;
+    if(!cache||cache.paint!==paint||cache.frame!==frame||cache.special!==special||
+       cache.bg.width!==w||cache.bg.height!==h){
+      const bg=Pixels.canvas(w,h);
+      cache={paint,frame,special,bg,animate:setUp(paint,frame,special,bg)};
+    }else if(!cache.animate)return;
+    paint.stamp(cache.bg,0,0);
+    if(cache.animate)cache.animate(reducedMotion?1.35:time);
+  }
+  return {draw};
+})();
+
 const Scene = (function () {
   'use strict';
   const {icons}=Sprites;
   const hazards=[null,icons.poop,icons.puddle,icons.thorns];
-  let canvas, paint, bg, high, w, h, k, floor, skyHeight;
+  let canvas, paint, bg, high, station, w, h, k, floor, skyHeight;
   const hitDuration=.32;
   const biteDuration=.56;
   const flightDuration=1.95;
+  const collapseDuration=2.4;
   const {FLIGHT_HEIGHT,FLIGHT_LEVEL,SKY_LEVEL,SPACE_LEVEL,COMBAT_LEVEL}=KorgiGame;
   const crumbs=[[-13,44,2],[9,62,3],[24,35,3],[36,55,2],[46,24,2],[25,71,2]];
   const recoil=[-3,2,-2,1,-1,1,0,0];
@@ -3840,6 +4952,7 @@ const Scene = (function () {
     }
     k=w/units;
     high=HighFlight.build(paint,k,bg,reducedMotion,star,text);
+    station=Station.build(paint,k,high.laneY,reducedMotion);
     // Use a little more of the clearing above the treetops on tall phones.
     skyHeight=Math.max(FLIGHT_HEIGHT,Math.min(100,h*.205/k));
     return units;
@@ -4053,7 +5166,9 @@ const Scene = (function () {
   function track(s,t,mode,time,special,effects) {
     const {ctx,stamp,rect}=paint;
     // A fatal collision can catch a paw just before landing.
-    const over=s.status==='over', x=s.x*k;
+    const over=s.status==='over', won=mode==='won', arrival=s.boss && mode==='flight';
+    const fly=won?Math.max(0,(time-1.3)/(collapseDuration-1.3)):0;
+    const x=s.x*k+(w+60*k-s.x*k)*fly*fly;
     const intro=mode==='hello'||mode==='lick';
     const level=mode==='bite'||mode==='lick'?s.level-1:s.level;
     const above=level>=SKY_LEVEL;
@@ -4070,10 +5185,18 @@ const Scene = (function () {
     const feet=above?(centre+25*k)*(1-landing)+floor*landing:floor-lift*k;
     const sleeping=over && (mode==='results'||time>=hitDuration);
     const hurt=effects.hurt>0 && !sleeping;
-    if(mode==='flight' && above)return high.reveal(s,t,time,special);
-    high.background(level,s.distance,t,boosted);
-    if(mode==='flight')return reveal(t,time,special);
+    if(mode==='flight' && above && !arrival)return high.reveal(s,t,time,special);
+    high.background(level,s.distance+fly*fly*360,t,boosted||fly>0);
+    if(mode==='flight' && !above)return reveal(t,time,special);
     if(mode==='jetpack' || (mode==='level' && [FLIGHT_LEVEL,SKY_LEVEL,SPACE_LEVEL,COMBAT_LEVEL].includes(level)))return;
+    if(s.boss && !intro && mode!=='bite') {
+      ctx.save();
+      if(arrival && !reducedMotion.matches)ctx.translate(Math.round(100*k*Math.max(0,1-time)**2),0);
+      station(s,t,won?time:null);
+      ctx.restore();
+      if(mode==='level')return;
+      if(arrival && time>.55)text('Последний бой!',w/2,h*.155,Math.round(17*k),'#ffed76','#491956');
+    }
     for (const item of s.items) {
       const u=item.x*k, treat=item.type==='treat', count=item.count||1;
       if(u>w+32*k || (item.hit&&(treat||sleeping)))continue;
@@ -4155,7 +5278,10 @@ const Scene = (function () {
       ctx.globalAlpha=1;
     }
   }
-  return {size,menu,track,hitDuration,biteDuration,flightDuration};
+  function ending(frame,time,special) {
+    Ending.draw(paint,frame,time,special,reducedMotion.matches);
+  }
+  return {size,menu,track,ending,hitDuration,biteDuration,flightDuration,collapseDuration};
 })();
 
 // The worker changes with every release. Only a new worker downloads the game.
@@ -4217,7 +5343,7 @@ function watchForUpdates(offline,onBuild) {
   const $=id=>document.getElementById(id);
   const world=$('world'), input=$('name');
   const requested=new URLSearchParams(location.search).get('level');
-  const firstLevel=/^[1-9]\d{0,2}$/.test(requested)?Number(requested):1;
+  const firstLevel=/^[1-9]\d{0,2}$/.test(requested)?Math.min(Number(requested),Game.BOSS_LEVEL):1;
   const practice=firstLevel>1;
   if(practice) {
     $('play-label').textContent='Уровень '+firstLevel;
@@ -4237,11 +5363,10 @@ function watchForUpdates(offline,onBuild) {
     [Game.FLIGHT_LEVEL]: flightTip,
     [Game.SKY_LEVEL]: switchTip+' Облетай самолёты и лови еду на шарах!',
     [Game.SPACE_LEVEL]: 'Уворачивайся от астероидов и собирай капсулы с едой!',
-    [Game.COMBAT_LEVEL]: 'Корги стреляет сам! '+switchTip+' Огоньки показывают здоровье корабля.'
+    [Game.COMBAT_LEVEL]: 'Корги стреляет сам! '+switchTip+' Огоньки показывают здоровье корабля.',
+    [Game.BOSS_LEVEL]: 'Из ангара летят корабли! Меняй высоту, чтобы корги стрелял по станции. Внизу её запас прочности.'
   };
   const storageKey='korgi.top3.v1';
-  // v1 was saved as soon as the dialog opened, even if a jump dismissed it.
-  const jetpackKey='korgi.jetpack.v2';
   const formatSeconds=value=>String(value).replace('.',',');
   const packGain='+'+formatSeconds(Game.JETPACK_GAIN);
   function packReward(level) {
@@ -4259,10 +5384,9 @@ function watchForUpdates(offline,onBuild) {
     $('jetpack-extra').textContent=longer?packGain+' с':'Ранец ускоряется';
     $('jetpack-rule').textContent=longer?'за уровень до 17-го, затем растёт скорость.':'с каждым уровнем до х3.';
   }
-  let jetpackSeen=false;
   const hidden=(id,value)=>{ $(id).hidden=value; };
   function icon(el, id) {
-    const source=id==='jetpack'?Jetpack.pickup(0):Sprites.icons[id];
+    const source=id==='jetpack'?Jetpack.pickup(0):id==='saucer'?SpaceItems.ufo(3):Sprites.icons[id];
     const c=Pixels.canvas(source.width,source.height);
     c.getContext('2d').drawImage(source,0,0);
     c.setAttribute('aria-hidden','true');
@@ -4276,11 +5400,6 @@ function watchForUpdates(offline,onBuild) {
       return Array.isArray(rows)?rows.filter(row=>row && typeof row.name==='string' &&
         row.name.trim() && Number.isSafeInteger(row.score) && row.score>=0).slice(0,3):[];
     } catch (e) {return [];}
-  }
-  // Practice records and tutorial confirmations last only for this page.
-  function save(key,value) {
-    if(practice)return;
-    try { localStorage.setItem(key,value); } catch (e) { /* In-memory fallback. */ }
   }
   let top=practice?[]:readScores(), rank=0, player='', special=false, enabled=true;
   let mode='menu', state, age=0, clock=0, last=0, width, jumped=false;
@@ -4340,7 +5459,17 @@ function watchForUpdates(offline,onBuild) {
     for(let j=0;j<count;j++)el.children[j].className=j<value?'on':'';
     if(count===1)el.firstElementChild.style.flex='0 0 '+(100*value/max)+'%';
   }
-  function showSpeed() {
+  function showMeter() {
+    if(state.boss) {
+      const {hp,max}=state.boss;
+      const meter=$('station-hp');
+      if(meter.getAttribute('aria-valuenow')!==String(hp)) {
+        meter.setAttribute('aria-valuemax',max);
+        meter.setAttribute('aria-valuenow',hp);
+        meter.firstElementChild.style.transform='scaleX('+(hp/max)+')';
+      }
+      return;
+    }
     const boosted=state.jetpack>0;
     if(boosted!==wasBoosted) {
       speed.classList.toggle('boosted',boosted);
@@ -4357,9 +5486,10 @@ function watchForUpdates(offline,onBuild) {
   function hud() {
     const pilot=state.level>=Game.FLIGHT_LEVEL;
     $('hud').classList.toggle('pilot',pilot);
-    const label=state.level>=Game.COMBAT_LEVEL?flightTips[Game.COMBAT_LEVEL]:
+    const label=state.boss?flightTips[Game.BOSS_LEVEL]:state.level>=Game.COMBAT_LEVEL?flightTips[Game.COMBAT_LEVEL]:
       state.level>=Game.SKY_LEVEL?switchTip:pilot?flightTip:jumpLabel;
     world.setAttribute('aria-label',label);
+    hidden('meal',Boolean(state.boss));
     bar('food',state.food,state.max);
     bar('hp',state.hp,state.max);
     $('speed-limit').style.left=100*Math.min(1,(state.maxSpeed-Game.START_SPEED)/speedRange)+'%';
@@ -4375,8 +5505,10 @@ function watchForUpdates(offline,onBuild) {
     hidden('version',!menu);
     hidden('records',!menu);
     hidden('hud',!running&&mode!=='sleep');
-    hidden('pace',!running);
-    if(running)showSpeed();
+    hidden('pace',!running||Boolean(state.boss));
+    hidden('hull',!running||!state.boss);
+    hidden('story',mode!=='story');
+    if(running)showMeter();
     hidden('pause',!running);
     hidden('hint',!running||jumped||state.level>=Game.FLIGHT_LEVEL||state.distance>180);
     hidden('shade',true);
@@ -4414,6 +5546,7 @@ function watchForUpdates(offline,onBuild) {
     screens(next);
     const end=mode==='results', records=mode==='records', up=mode==='level';
     const flight=up && Boolean(flightTips[state.level]), jet=mode==='jetpack';
+    const victory=end && state.status==='won';
     hidden('shade',false);
     hidden('stars',!end);
     hidden('table',!end&&!records);
@@ -4424,15 +5557,17 @@ function watchForUpdates(offline,onBuild) {
     if(flight)$('flight-tip').textContent=flightTips[state.level];
     hidden('jetpack-tip',!jet);
     if(jet)packTip();
-    hidden('back',records);
-    $('shade').classList.toggle('results',end);
+    hidden('back',records||victory);
+    $('shade').classList.toggle('results',end&&!victory);
+    $('shade').classList.toggle('final',flight&&Boolean(state.boss));
     $('shade').classList.toggle('flight',flight||jet);
     $('shade').classList.toggle('high',flight&&state.level>=Game.SKY_LEVEL);
     $('shade').classList.toggle('jetpack',jet);
     if(end||records)showScores(end?rank:0);
     $('heading').textContent=end?'Твой счёт '+state.score:records?'Топ-3':jet?'Реактивный ранец!':
       flight?'Уровень '+state.level:up?'Новый уровень!':'Пауза';
-    $('action').textContent=end?'Играть снова':records?'В меню':jet?'Полетели!':'Продолжить';
+    $('action').textContent=victory?'Дальше':end?'Играть снова':records?'В меню':jet?'Полетели!':
+      flight&&state.boss?'В бой!':'Продолжить';
     // A tap or space intended for switching lanes must not skip the first tip.
     $('action').disabled=$('back').disabled=jet;
     if(!jet)$('action').focus({preventScroll:true});
@@ -4446,10 +5581,6 @@ function watchForUpdates(offline,onBuild) {
   function start() {
     special=Game.isSpecial(player);
     state=Game.create(width,Math.random,firstLevel);
-    if(!practice) {
-      try { jetpackSeen=jetpackSeen||localStorage.getItem(jetpackKey)==='1'; } catch (e) { /* Session only. */ }
-    }
-    state.jetpackSeen=jetpackSeen;
     jumped=false;
     effects.hurt=0;
     effects.bite=0;
@@ -4464,19 +5595,53 @@ function watchForUpdates(offline,onBuild) {
     const result=Game.rank(top,player,state.score);
     top=result.rows;
     rank=result.place;
-    save(storageKey,JSON.stringify(top));
-    screens('sleep');
+    if(!practice) {
+      try { localStorage.setItem(storageKey,JSON.stringify(top)); } catch (e) { /* In-memory fallback. */ }
+    }
+    if(state.status==='won') {
+      screens('won');
+      Sound.play('collapse');
+    } else screens('sleep');
   }
+  const chapters=[
+    'Корги полетел домой, пока его хозяйка ещё не проснулась.',
+    'Как видит корги', 'Как видит девочка', 'Верьте своим питомцам!',
+    'Игру сделал', 'Для самого замечательного ребёнка на свете',
+    'Поздравляем!', 'До встречи в следующих играх!'
+  ];
+  let page=0;
+  function story(n) {
+    screens('story');
+    page=n;
+    $('story').dataset.page=n;
+    $('chapter').textContent=chapters[n];
+    const room=n===1||n===2;
+    $('reply').textContent=room?(n===1?'Ты не представляешь, что сейчас было!':'Гав! Гав-гав-гав! Гав!'):'';
+    $('response').textContent=room?'Ну какой же ты мииилый!':'';
+    $('signature').textContent=n===3||n===4?'Папа':n===5?player:n===6?'Вы с корги спасли Землю!':'';
+    $('next').textContent=n===6?'Мой счёт':n===7?'В меню':'Дальше';
+    $('next').disabled=n===7;
+    if(n===6)Sound.play('victory');
+    Scene.ending(n,0,special);
+    if(n!==7)$('next').focus({preventScroll:true});
+  }
+  $('next').addEventListener('click',()=>{
+    if(mode!=='story')return;
+    Sound.unlock();
+    Sound.play('click');
+    if(page===6)dialog('results');
+    else if(page===7)screens('menu');
+    else story(page+1);
+  });
   function action() {
     Sound.unlock();
     Sound.play('click');
     if(mode==='records')screens('menu');
-    else if(mode==='results')start();
+    else if(mode==='results') {
+      if(state.status==='won')story(7);
+      else start();
+    }
     else if(mode==='level'||mode==='paused'||mode==='jetpack') {
-      if(mode==='jetpack') {
-        jetpackSeen=true;
-        save(jetpackKey,'1');
-      }
       Game.resume(state);
       screens('running');
       last=performance.now();
@@ -4551,7 +5716,7 @@ function watchForUpdates(offline,onBuild) {
     last=0;
   });
   function handle(event) {
-    if(event==='shot'||event==='kill') {
+    if(event==='shot'||event==='kill'||event==='breach'||event==='critical') {
       Sound.play(event);
       return;
     }
@@ -4568,7 +5733,7 @@ function watchForUpdates(offline,onBuild) {
     } else if(event==='jetpack' && state.status==='jetpack') {
       dialog('jetpack');
     } else if(event==='level')screens('bite');
-    else if(event==='over')finish();
+    else if(event==='over'||event==='won')finish();
     hud();
   }
   function frame(now) {
@@ -4584,11 +5749,16 @@ function watchForUpdates(offline,onBuild) {
         const previous=state.score;
         Game.step(state,dt).forEach(handle);
         if(mode==='running') {
-          showSpeed();
+          showMeter();
           Sound.jetpack(state.jetpack,state.jetpackDuration);
         }
         if(previous!==state.score)$('score').textContent=state.score;
         if(state.distance>180 && !$('hint').hidden)hidden('hint',true);
+      } else if(mode==='won' && age>=Scene.collapseDuration) {
+        story(0);
+      } else if(mode==='story' && page===7 && age>=2.4 && $('next').disabled) {
+        $('next').disabled=false;
+        $('next').focus({preventScroll:true});
       } else if(mode==='jetpack' && age>=.65 && $('action').disabled) {
         $('action').disabled=$('back').disabled=false;
         $('action').focus({preventScroll:true});
@@ -4609,6 +5779,8 @@ function watchForUpdates(offline,onBuild) {
       }
     }
     if(mode==='menu'||mode==='records')Scene.menu(clock,Game.isSpecial(input.value));
+    else if(mode==='story')Scene.ending(page,age,special);
+    else if(mode==='results' && state.status==='won')Scene.ending(6,age,special);
     else {
       Scene.track(state,clock,mode,age,special,effects);
       if(mode==='jetpack' || (mode==='level' && flightTips[state.level])) {
