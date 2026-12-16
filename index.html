@@ -427,7 +427,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i>Играть</button>
     </form>
-    <small id="version" data-build="8-6b6c08e4d574c2cf">Версия 1.0.8</small>
+    <small id="version" data-build="9-84ca894a864f2b39">Версия 1.0.9</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -456,7 +456,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
           <div id="flight-tip" hidden></div>
           <div class="stat"><i data-icon="bowl"></i>Сытость <b>+1</b></div>
           <div class="stat"><i data-icon="heart"></i>Здоровье <b>+1</b></div>
-          <div class="stat"><i data-icon="shoe"></i>Скорость <b id="speed-gain">Быстрее!</b></div>
+          <div class="stat"><i data-icon="shoe"></i>Скорость <b id="speed-gain">+67</b></div>
         </div>
         <div id="table" hidden>
           <h2>Топ-3</h2>
@@ -477,10 +477,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   // World units are pixels at a logical height of 240. Time is in seconds.
   const START_SPEED = 85;
   const FIRST_LEVEL_LIMIT = 155;
-  const SPEED_CEILING = 3 * START_SPEED;
-  // The first increase is 30%. Close the same fraction of the remaining
-  // gap on later levels, so each increase is smaller than the previous one.
-  const LEVEL_SHARE = 0.3 * FIRST_LEVEL_LIMIT / (SPEED_CEILING - FIRST_LEVEL_LIMIT);
+  const LEVEL_SPEED_GAIN = START_SPEED * 7 / 100;
+  const SPEED_CEILING = speedLimit(20); // Upper end of the HUD scale.
   const ACCELERATION = 5.5;
   const PX_PER_METRE = 40;
   const GRAVITY = 1120;
@@ -492,6 +490,10 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   const SWITCH_TIME = 0.20;
   const JETPACK_LEVEL = 13;
   const JETPACK_DURATION = 3;
+
+  function speedLimit(level) {
+    return FIRST_LEVEL_LIMIT + (level - 1) * LEVEL_SPEED_GAIN;
+  }
 
   function maxCount(level) {
     return level >= 6 ? 3 : level >= 3 ? 2 : 1;
@@ -646,6 +648,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     state.score = Math.max(0, state.score + state.lastPoints);
     if (damage) {
       state.hp = Math.max(0, state.hp - count);
+      // Lose 10% of the speed gained above the starting pace per point of damage.
+      state.speed = START_SPEED + (state.speed - START_SPEED) * (1 - count / 10);
       if (state.hp === 0) {
         state.status = 'over';
         events.push('over');
@@ -661,7 +665,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         state.hp = state.max;
         // Keep half the speed gained above the starting pace.
         state.speed = START_SPEED + (state.speed - START_SPEED) / 2;
-        state.maxSpeed += (SPEED_CEILING - state.maxSpeed) * LEVEL_SHARE;
+        state.maxSpeed = speedLimit(state.level);
         state.status = 'level';
         events.push('level');
       }
@@ -3004,7 +3008,7 @@ function watchForUpdates(offline,onBuild) {
       else speed.removeAttribute('aria-valuetext');
       wasBoosted=boosted;
     }
-    const value=boosted?Game.SPEED_CEILING:state.speed;
+    const value=boosted?Game.SPEED_CEILING:Math.min(state.speed,Game.SPEED_CEILING);
     if(value===shownSpeed)return;
     if(Math.round(shownSpeed)!==Math.round(value))speed.setAttribute('aria-valuenow',Math.round(value));
     speedFill.style.transform='scaleX('+((value-Game.START_SPEED)/speedRange)+')';
@@ -3016,7 +3020,7 @@ function watchForUpdates(offline,onBuild) {
     world.setAttribute('aria-label',pilot?flightTip:jumpLabel);
     bar('food',state.food,state.max);
     bar('hp',state.hp,state.max);
-    $('speed-limit').style.left=100*(state.maxSpeed-Game.START_SPEED)/speedRange+'%';
+    $('speed-limit').style.left=100*Math.min(1,(state.maxSpeed-Game.START_SPEED)/speedRange)+'%';
     $('level').textContent='Уровень '+state.level;
     $('score').textContent=state.score;
   }
