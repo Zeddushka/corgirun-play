@@ -636,7 +636,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i><span id="play-label">Играть</span></button>
     </form>
-    <small id="version" data-build="21-cb0effb6411cca8a">Версия 1.0.21</small>
+    <small id="version" data-build="22-6181694dc09bc307">Версия 1.0.22</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div id="meal" class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -731,9 +731,15 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   const COMBAT_NOSE = 29;
   const COMBAT_LEAD = 1.30;
   const COMBAT_GAP = 1.10;
+  const SHIELD_LEVEL = 27;
+  const ROBOT_LEVEL = 28;
+  const ROBOT_TIME = 5;
+  const FETCH_TIME = .68;
   const BOSS_LEVEL = 30;
   const BOSS_HP = 90;
   const STATION_HIT_TIME = .12;
+  const SHIELD_FLASH = .16;
+  const SHIELD_WARNING = .7;
   // Ships take the same time to cross the open lane on an iPhone or a desktop.
   const BOSS_CROSSING = 1.05;
   const WAVES = [
@@ -806,6 +812,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       lane: 0, flightIntro: level === FLIGHT_LEVEL ? 'takeoff' : null,
       jetpack: 0, jetpackDuration: 0, jetpackMultiplier: 2, jetpackSeen: false, untilJetpack: null,
       bolts: [], bursts: [], shotDelay: 0, boss: null,
+      shipsUntilShield: 0, missedShield: false,
+      robot: level >= ROBOT_LEVEL && level < BOSS_LEVEL ? newRobot() : null,
       hp: max, max, food: 0, level, score: 0, lastPoints: 0,
       items: [], rng, poopsUntilTreat: 1, treatsPlaced: 0
     };
@@ -871,8 +879,59 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     state.poopsUntilTreat = state.treatsPlaced <= 2 || state.rng() < 0.66 ? 2 : 3;
   }
 
-  function placeShip(state, x, lane, count) {
-    state.items.push({ type: 'poop', lane, count, hp: count, x, hit: false, flash: 0 });
+  function placeShip(state, x, lane, count, shield = false) {
+    state.items.push({ type: 'poop', lane, count, hp: count, x, hit: false, flash: 0, shield, shieldFlash: 0 });
+  }
+
+  function nextShield(state) {
+    if (state.level < SHIELD_LEVEL || state.level >= BOSS_LEVEL) return false;
+    if (state.shipsUntilShield > 0) {
+      state.shipsUntilShield--;
+      return false;
+    }
+    // Vary the gap around 1 / share ships, keeping at least one ordinary
+    // saucer between shields and avoiding long streaks with nothing to dodge.
+    const share = [.15, .25, .35][state.level - SHIELD_LEVEL];
+    state.shipsUntilShield = Math.max(1, Math.floor(1 / share + state.rng() * 2 - .5) - 1);
+    return true;
+  }
+
+  function newRobot() {
+    return { charge: ROBOT_TIME, charging: false, hurt: 0, delivery: null };
+  }
+
+  function recharge(bot, seconds) {
+    if (!bot.charging) return;
+    bot.charge += seconds;
+    if (bot.charge >= ROBOT_TIME - 1e-9) {
+      bot.charge = ROBOT_TIME;
+      bot.charging = false;
+    }
+  }
+
+  function tickRobot(state, dt, events) {
+    const bot = state.robot;
+    bot.hurt = Math.max(0, bot.hurt - dt);
+    // Finish a trip even if the robot starts recharging while in flight.
+    // Award the meal, sound and level together when it reaches the dog.
+    const trip = bot.delivery;
+    if (trip) {
+      trip.elapsed += dt;
+      if (trip.elapsed >= trip.duration - 1e-9) {
+        bot.delivery = null;
+        contact(state, trip.item, events);
+        if (state.status !== 'running') return;
+      }
+    }
+    if (state.jetpack > 0) return; // The pack powers the robot directly.
+    if (bot.charging) recharge(bot, dt);
+    else {
+      bot.charge -= dt;
+      if (bot.charge <= 1e-9) {
+        bot.charge = 0;
+        bot.charging = true;
+      }
+    }
   }
 
   function hangarX(width) {
@@ -882,15 +941,41 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   function beginBoss(state) {
     // Both the final meal and a practice link enter exactly the same fight.
     state.food = state.jetpack = state.jetpackDuration = state.shotDelay = 0;
+    state.robot = null;
+    state.missedShield = false;
     state.items.length = state.bolts.length = state.bursts.length = 0;
     state.boss = {
       x: hangarX(state.width), max: BOSS_HP, hp: BOSS_HP, phase: 0, flash: 0, hitLane: 0,
+      nextShield: 5, shieldLane: null, shieldTime: 0, shieldWarning: 0, shieldFlash: 0,
       nextShip: 1.1, wave: null, slot: 0, lane: state.lane
     };
   }
 
+  function tickShield(b, dt, lane) {
+    b.shieldFlash = Math.max(0, b.shieldFlash - dt);
+    b.nextShield -= dt;
+    if (b.shieldTime > 0) {
+      b.shieldTime -= dt;
+      if (b.shieldTime <= 1e-9) {
+        b.shieldTime = b.shieldFlash = 0;
+        b.shieldLane = null;
+      }
+    }
+    // Lock the indicated dock when the warning starts, not when it closes.
+    if (b.nextShield <= SHIELD_WARNING + 1e-9) {
+      if (b.shieldLane === null) b.shieldLane = lane;
+      b.shieldWarning = b.nextShield;
+      if (b.nextShield <= 1e-9) {
+        b.shieldWarning = 0;
+        b.shieldTime = 3;
+        b.nextShield += b.phase === 2 ? 4 : 5;
+      }
+    }
+  }
+
   function launchShip(state, dt, lane) {
     const b = state.boss;
+    tickShield(b, dt, lane);
     b.flash = Math.max(0, b.flash - dt);
     b.nextShip -= dt;
     if (b.nextShip > 1e-9) return;
@@ -906,15 +991,23 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
 
   function hitStation(state, lane, events) {
     const b = state.boss;
+    if (b.shieldTime > 0 && b.shieldLane === lane) {
+      b.shieldFlash = SHIELD_FLASH;
+      events.push('block');
+      return;
+    }
     b.flash = STATION_HIT_TIME;
     b.hitLane = lane;
     b.hp--;
     if (!b.hp) {
       state.status = 'won';
+      b.shieldLane = null;
+      b.shieldTime = b.shieldFlash = b.shieldWarning = 0;
       state.items.length = state.bolts.length = state.bursts.length = 0;
       events.push('won');
     } else if (b.hp === b.max * 2 / 3 || b.hp === b.max / 3) {
       b.phase++;
+      if (b.phase === 2) b.nextShield = Math.min(4, b.nextShield);
       events.push(b.phase === 1 ? 'breach' : 'critical');
     } else events.push('stationHit');
   }
@@ -938,17 +1031,28 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       const x = last ? last.x + (COMBAT_GAP + extra + state.rng() * .10) * combatSpeed(state)
         : state.width + .12 * combatSpeed(state);
       let lane = chooseLane(state, false);
+      // After a collision, guide the player to the other lane with rewards
+      // until their next manoeuvre. Objects already on screen never move lanes.
+      const rewardLane = state.missedShield ? 1 - state.lane : lane;
       if (nextIsJetpack(state)) {
-        items.push({ type: 'jetpack', x, lane, count: 1, hit: false });
+        items.push({ type: 'jetpack', x, lane: rewardLane, count: 1, hit: false });
         continue;
       }
       if (state.poopsUntilTreat > 0) {
-        placeShip(state, x, lane, hazardCount(state, last));
+        const shield = nextShield(state);
+        if (shield || state.missedShield) lane = state.lane;
+        placeShip(state, x, lane, hazardCount(state, last), shield);
         state.poopsUntilTreat--;
+        if (shield) {
+          // A safe lane and a reward are always visible together.
+          items.push({ type: 'treat', x, lane: 1 - lane, count: treatCount(state), hit: false });
+          if (!state.poopsUntilTreat) scheduleTreat(state);
+          continue;
+        }
         // Sometimes bring the next meal forward onto the opposite lane.
         if (state.poopsUntilTreat || state.rng() >= .4) continue;
         lane = 1 - lane;
-      }
+      } else lane = rewardLane;
       items.push({ type: 'treat', x, lane, count: treatCount(state), hit: false });
       scheduleTreat(state);
     }
@@ -1002,6 +1106,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     if (state.status !== 'running') return false;
     if (state.level >= FLIGHT_LEVEL) {
       state.lane = 1 - state.lane;
+      state.missedShield = false;
       return true;
     }
     if (state.y > 0 || state.vy !== 0) return false;
@@ -1014,7 +1119,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     item.hp = 0;
     const points = (item.count || 1) * 10;
     state.score += points;
-    state.bursts.push({ x: item.x, lane: item.lane, points, life: .7 });
+    state.bursts.push({ x: item.x, lane: item.lane, points, life: .7, shattered: !!item.shield });
     events.push('kill');
   }
 
@@ -1029,6 +1134,11 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
 
   function combat(state, dt, lane, events) {
     const nose = state.x + COMBAT_NOSE;
+    const bot = state.robot;
+    if (bot) {
+      tickRobot(state, dt, events);
+      if (state.status !== 'running') return;
+    }
     for (let i = state.bursts.length - 1; i >= 0; i--) {
       if ((state.bursts[i].life -= dt) <= 0) state.bursts.splice(i, 1);
     }
@@ -1036,6 +1146,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       if (item.type !== 'poop') continue;
       if (item.hp == null) item.hp = item.count || 1;
       if (item.flash) item.flash = Math.max(0, item.flash - dt);
+      if (item.shieldFlash) item.shieldFlash = Math.max(0, item.shieldFlash - dt);
     }
     // A fired bolt keeps its original target across lane changes. It cannot
     // score a late hit on a ship that has already reached the dog.
@@ -1052,6 +1163,11 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       }
       item.pending--;
       if (item.hit || item.x <= nose) continue;
+      if (item.shield) {
+        item.shieldFlash = SHIELD_FLASH;
+        events.push('block');
+        continue;
+      }
       item.hp--;
       if (item.hp === 0) destroyShip(state, item, events);
       else {
@@ -1064,10 +1180,18 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     for (const item of state.items) {
       if (item.hit || item.passed || item.x > nose + 1e-9) continue;
       item.passed = true;
-      if ((item.lane || 0) === lane) {
-        contact(state, item, events);
-        if (state.status !== 'running') return;
+      if ((item.lane || 0) !== lane) {
+        if (bot && item.shield) recharge(bot, 2);
+        if (!bot || item.type !== 'treat' || (bot.charging && !state.jetpack)) continue;
+        // Reserve the capsule once, independent of lane changes or rotation.
+        // Even at x3 the robot must be back before the next possible slot.
+        item.hit = true;
+        const duration = state.jetpack ? Math.min(FETCH_TIME, (COMBAT_GAP - .08) / state.jetpackMultiplier) : FETCH_TIME;
+        bot.delivery = { item, elapsed: 0, duration };
+        continue;
       }
+      contact(state, item, events);
+      if (state.status !== 'running') return;
     }
     state.shotDelay = Math.max(0, state.shotDelay - dt);
     if (state.status !== 'running' || state.jetpack > .75 || state.shotDelay > 1e-9) return;
@@ -1113,6 +1237,12 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     state.score = Math.max(0, state.score + state.lastPoints);
     if (damage) {
       state.hp = Math.max(0, state.hp - count);
+      if (item.shield) state.missedShield = true;
+      if (state.robot) {
+        state.robot.charge = 0;
+        state.robot.charging = true;
+        state.robot.hurt = .7;
+      }
       // Lose 10% of the speed gained above the starting pace per point of damage.
       state.speed = START_SPEED + (state.speed - START_SPEED) * (1 - count / 10);
       if (state.hp === 0) {
@@ -1126,6 +1256,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
         state.food -= state.max;
         state.level++;
         if (state.level === FLIGHT_LEVEL) unlockFlight(state);
+        if (state.level === ROBOT_LEVEL) state.robot = newRobot();
         state.max++;
         state.hp = state.max;
         state.speed = afterLevelUp(state.speed);
@@ -1250,7 +1381,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
 
   const api = { create, resize, jump, step, resume, isSpecial, rank, PILE_SPACING, START_SPEED, SPEED_CEILING,
     FLIGHT_LEVEL, FLIGHT_HEIGHT, JETPACK_LEVEL, JETPACK_DURATION, JETPACK_GAIN, jetpackDuration,
-    SKY_LEVEL, SPACE_LEVEL, COMBAT_LEVEL, BOSS_LEVEL, STATION_HIT_TIME, jetpackMultiplier, shotInterval };
+    SKY_LEVEL, SPACE_LEVEL, COMBAT_LEVEL, SHIELD_LEVEL, ROBOT_LEVEL, ROBOT_TIME,
+    BOSS_LEVEL, STATION_HIT_TIME, SHIELD_FLASH, jetpackMultiplier, shotInterval };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KorgiGame = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -1376,16 +1508,40 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     ]);
   }
 
-  // A short hollow knock with a metallic edge, between consecutive shots.
-  function stationHit() {
-    const length = .105;
-    return clip(length, .11, t => {
-      const u = t / length;
+  // Smaller ships make a shorter, higher knock than the station.
+  function knock(speed, volume) {
+    return clip(.105 / speed, volume, time => {
+      const t = time * speed;
+      const u = t / .105;
       const body = Math.sin(tau * t * (325 - 120 * u));
       const ring = Math.sin(tau * 875 * t) + .55 * Math.sin(tau * 1420 * t);
       const attack = Math.min(1, t / .002);
       return attack * (1 - u) ** 2 * (body + .48 * ring * Math.exp(-55 * t));
     });
+  }
+
+  // A springy upward sweep answers the descending laser when a shield holds.
+  function block() {
+    return clip(.125, .066, t => {
+      const u = t / .125;
+      const phase = tau * t * (275 + 510 * u) + 3.5 * Math.sin(tau * 2.5 * u);
+      return Math.min(1, t / .004) * (1 - u * u) ** 2 *
+        (Math.sin(phase) + .28 * Math.sin(phase * 1.5));
+    });
+  }
+
+  // A small puff of debris followed by the familiar two-note reward.
+  function kill() {
+    const rumble = formant(260), crackle = formant(950);
+    const burst = clip(.25, .12, t => {
+      const u = t / .25, air = random();
+      const blast = 2.5 * rumble(air, 410 - 260 * u) + crackle(air, 1800 - 1200 * u);
+      const pop = .28 * Math.sin(tau * t * (295 - 132 * u));
+      return Math.min(1, t / .003) * (1 - u) ** 3 * (blast + pop);
+    });
+    const tail = notes([784, 1175], .055, .16, .048, 95);
+    for (let i = 0; i < tail.length; i++) burst[burst.length - tail.length + i] += tail[i];
+    return burst;
   }
 
   // Two falling pings and escaping gas, then a lower triple warning.
@@ -1449,10 +1605,11 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     level: () => notes([523, 659, 784, 1047], 0.09, 0.33, 0.16),
     over: () => notes([523, 392, 330, 262], 0.15, 0.45, 0.14),
     shot: () => notes([1047], 0, .11, .047, -740),
-    kill: () => notes([784, 1175], .055, .16, .08, 95),
+    strike: () => knock(1.5, .08),
+    stationHit: () => knock(1, .11),
     breach: () => rupture(false),
     critical: () => rupture(true),
-    lick, flight, exhaust, stationHit, collapse, victory
+    lick, flight, exhaust, block, kill, collapse, victory
   };
 
   function disconnect(source) {
@@ -1468,7 +1625,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     if (!previous) return;
     context = null;
     resuming = null;
-    jetSource = null;
+    if (!useMediaElements) jetSource = null;
     pending = Object.create(null);
     for (const source of playing) {
       try { source.stop(); } catch (_) { /* Already stopped. */ }
@@ -1607,9 +1764,13 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   }
 
   function mediaPlayer() {
-    // Neither jumping nor licking happens during the battle. Their unlocked
-    // players let shots, hull impacts and phase cues finish independently.
-    const shared = { breach: 'jump', critical: 'jump', collapse: 'jump', victory: 'jump', stationHit: 'lick' };
+    // Intro and game-over sounds never overlap combat. Reuse their unlocked
+    // players without cutting off shots, the jetpack or station phase cues.
+    const shared = {
+      breach: 'jump', critical: 'jump', collapse: 'jump', victory: 'jump',
+      stationHit: 'lick', strike: 'flight', block: 'over'
+    };
+    const rapid = new Set(['shot', 'stationHit', 'strike', 'block']);
     const urls = Object.create(null);
     let clips = Object.create(null);
     function url(name) {
@@ -1640,7 +1801,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       if (!enabled || !clip) return;
       // In WebKit a media seek can take longer than the interval between
       // hits. Start a fresh source for each pulse, but only on a live clock.
-      if (context && (name === 'shot' || name === 'stationHit') &&
+      if (context && rapid.has(name) &&
           context.state === 'running' && context.currentTime > 0) {
         const source = webAudio.play(name, offset);
         if (source) return source;
@@ -3970,15 +4131,227 @@ const SpaceDog = (() => {
   return {fly,portrait};
 })();
 
+// The bubble, hangar screen and jetpack bow are separate pixel layers.
+const Shields=(()=>{
+  'use strict';
+  const {sprite}=Pixels;
+  const white='#fffdeb',pink='#ffbdff',violet='#ba55ff';
+  const fields={};
+
+  // Flat-topped hexagons. Adjacent columns share the two diagonal edges.
+  function mesh(x,y){
+    const u=x%10,v=(y+6*(Math.floor(x/10)%2))%12;
+    return u<3?Math.floor(Math.abs(v-5.5)/2)===u:v===0;
+  }
+
+  // Cache the glass and stepped highlights once, leaving the pilot visible
+  // through the centre. The hangar field extends back into the tunnel.
+  function field(kind){
+    if(fields[kind])return fields[kind];
+    const dock=kind==='dock',bow=kind==='bow';
+    const w=dock?23:bow?35:30,h=dock?17:bow?34:23;
+    const rim=bow?['#30cdff4d','#154c9d','#0ebfff','#98ffff','#1789e368']:
+                  ['#bf3dff52','#4d197d','#bd47ff','#ffadff','#a22eff85'];
+    const sheet=sprite(2*w+8,2*h+8,({rect:r})=>{
+      for(let y=0;y<2*h+8;y++){
+        const v=(y+.5-h-4)/h;
+        for(let x=0;x<2*w+8;x++){
+          const u=(x+.5-w-4)/w;
+          if(bow && u<.24)continue;
+          const d=(1-Math.hypot(dock?Math.min(0,u):u,v))*h;
+          if(d < -2)continue;
+          let c;
+          if(d<3){
+            const shine=v<-.4 && u<0 || v<-.3 && bow || v>.6 && u>.2;
+            c=d<-1?rim[0]:d<0?rim[1]:d<1?rim[2]:d<2?(shine?white:rim[3]):rim[4];
+          }else if(bow){
+            if(d>11)continue;
+            c=mesh(x,y)?'#87ffffab':d<6?'#1dd7ff63':'#26a9ff26';
+          }else if(dock || d<9){
+            c=mesh(x,y)?'#f1aeff9c':d<5?'#b445ff72':'#883dff45';
+          }else c='#9c4eff12';
+          r(c,x,y,1,1);
+        }
+      }
+    });
+    return fields[kind]=sheet;
+  }
+
+  function glint({rect:r},x,y,t,c){
+    const a=2+Math.round(Math.sin(t*7));
+    r(c,x-a-1,y,2*a+3,1);r(c,x,y-a-1,1,2*a+3);
+    r(white,x-1,y-1,3,3);
+  }
+
+  // Reflect a pulse off the leading edge and send a ripple along the glass.
+  function rebound({rect:r,oval:o,ctx},x,y,flash,still){
+    if(!(flash>0))return;
+    const f=1-Math.min(1,flash/KorgiGame.SHIELD_FLASH);
+    ctx.save();
+    ctx.globalAlpha=(1-f)*(still?.52:1);
+    o(pink,x-3,y-5,10,10);r(white,x-5,y-1,12,2);
+    if(!still){
+      for(const sign of [-1,1]){
+        const a=4+Math.round(11*f);
+        for(let i=1;i<=a;i++)r(white,x+Math.round(i*i/25),y+sign*i,3,1);
+        r(violet,x-3-10*f,y+sign*(3+7*f),3,2);
+      }
+      r(pink,x-8-17*f,y-4-7*f,8,5);
+      r(white,x-7-17*f,y-3-7*f,5,2);
+    }
+    ctx.restore();
+  }
+
+  function ship(paint,x,y,k,t,flash,still){
+    const {ctx,stamp}=paint;
+    ctx.save();
+    ctx.translate(Math.round(x),Math.round(y));
+    ctx.scale(k,k);
+    stamp(field('sphere'),-34,-27);
+    glint(paint,-20,-16,still?0:t,pink);
+    glint(paint,24,13,still?0:t+.4,pink);
+    rebound(paint,-29,0,flash,still);
+    ctx.restore();
+  }
+
+  function pack(paint,x,y,k,t,still){
+    const {ctx,stamp,rect:r}=paint;
+    ctx.save();
+    ctx.translate(Math.round(x),Math.round(y-2*k));
+    ctx.scale(k,k);
+    stamp(field('bow'),-31,-38);
+    glint(paint,35,-20,still?0:t,'#5dffff');
+    for(const sign of [-1,1]){
+      r('#6cffff',10,32*sign,10,1);
+      r('#258eff',7,30*sign,17,1);
+      if(!still){
+        const u=(t*2+sign*.2+1)%1;
+        r('#91fbff',14-24*u,sign*34,6,1);
+      }
+    }
+    ctx.restore();
+  }
+
+  function gate(paint,y,t,flash,still){
+    paint.stamp(field('dock'),-22,y-21);
+    glint(paint,-10,y-12,still?0:t,pink);
+    rebound(paint,-17,y,flash,still);
+  }
+
+  // Ten hand-timed frames of hot gas and fragments. The shield leaves
+  // angular glass shards, in contrast to the round fireball of a normal hit.
+  const blasts=[];
+  function burst({stamp},x,y,k,progress,shattered,still){
+    if(progress<0 || progress>=1)return;
+    const i=Math.floor(progress*10);
+    const key=i+(shattered?10:0)+(still?20:0);
+    if(!blasts[key])blasts[key]=sprite(80,80,({ctx,rect:r,oval:o,poly:p})=>{
+      ctx.translate(40,40);
+      if(still){
+        ctx.globalAlpha=(1-i/10)*.7;
+        o(shattered?pink:'#ffb13c',-9,-7,18,14);o(white,-5,-4,10,8);
+        return;
+      }
+      const f=i/10,size=[6,11,13,12,10,9,7,5,3,1][i];
+      for(let j=0;j<10;j++){
+        const a=j*2.4,dx=Math.cos(a),dy=Math.sin(a);
+        const d=(shattered?17:9)+f*(13+3*(j%4));
+        const u=dx*d,v=dy*d;
+        if(shattered){
+          const h=6-5*f;
+          p(violet,[u-dy*h,v+dx*h,u+dx*h,v+dy*h,u-dx*h,v-dy*h]);
+          r(pink,u,v,2,2);
+        }else r(j%2?white:'#ff9821',u,v,i<6?3:2,2);
+      }
+      for(let layer=0;layer<3;layer++){
+        const c=['#d13450','#ff7b24','#ffdd43'][layer];
+        for(let j=0;j<7;j++){
+          const d=4+(j%3)+12*f;
+          const u=Math.cos(.9*j)*d,v=Math.sin(.9*j)*d;
+          const a=Math.round(size*(.8-.18*layer-.08*(j%3)));
+          if(a>0)o(c,u-a,v-a,2*a,2*a);
+        }
+      }
+      if(i<5){
+        const core=[6,9,8,6,3][i],ray=[15,24,26,19,10][i];
+        o(white,-core,-core,2*core,2*core);
+        for(const s of [-1,1]){
+          p(white,[-3,0,0,s*ray,3,0]);
+          p(white,[0,-3,s*ray,0,0,3]);
+        }
+      }
+    });
+    stamp(blasts[key],x-40*k,y-40*k,k);
+  }
+  return {ship,pack,gate,burst};
+})();
+
+// The same little companion rides with the dog and comes home with him.
+const Robot=(()=>{
+  'use strict';
+  const ink='#141536',navy='#283779',blue='#397dec',sky='#88ceff',
+    ice='#d9f6ff',white='#fffff6',cyan='#39f8ff',gold='#ffd245',red='#ff4567';
+  const cache=new Map();
+
+  function draw(mode,pulse,blink){
+    const charging=mode==='charging',hurt=mode==='hurt';
+    const led=hurt?red:charging?gold:cyan;
+    return Pixels.sprite(22,20,({rect:r,oval:o})=>{
+      // Beacon and short aerial.
+      r(navy,10,3,2,3);
+      r(charging&&!pulse?'#bb6437':led,9,1,4,2);
+      if(!charging||pulse)r(white,10,1,2,1);
+      // Blue thruster, tucked under a white breastplate.
+      r(navy,8,15,6,3);r(blue,9,16,4,2);
+      r(cyan,9,17,4,1);r(white,10,17,2,pulse?2:1);
+      // Stepped shell with two matching ear covers.
+      r(blue,5,5,12,10);r(blue,3,7,16,6);r(navy,7,14,8,2);
+      r(ice,4,6,14,7);r(ice,6,5,10,10);
+      r(white,7,5,8,2);r(white,5,6,4,2);
+      for(const x of [1,18]){
+        r(navy,x,8,3,5);r(blue,x,9,3,3);r(sky,x,8,3,1);
+        r(led,x+1,9,1,2);
+      }
+      for(const x of [3,16]){
+        o(navy,x,13,3,4);r(sky,x,14,3,2);r(white,x,14,2,1);
+      }
+      r(white,7,14,8,1);r(blue,10,14,2,1);
+      // Curved screen with a glint, rosy cheeks and a tiny smiling mouth.
+      r(navy,6,7,10,6);r(ink,5,8,12,4);r(ink,6,8,10,5);
+      r('#4465a2',6,7,3,1);
+      for(const x of [6,13]){
+        if(hurt){
+          for(let i=0;i<3;i++){r(red,x+i,8+i,1,1);r(red,x+i,10-i,1,1)}
+        }else if(blink)r(led,x,10,3,1);
+        else{
+          const eye=x===6?6:14;
+          r(led,eye,8,2,3);r(white,eye,8,1,1);
+          r('#ff879d',eye,11,2,1);
+        }
+      }
+      r(led,9,hurt?12:10,1,1);r(led,12,hurt?12:10,1,1);r(led,10,11,2,1);
+    },ink,1);
+  }
+  function sprite(mode,t=0){
+    const pulse=Math.floor(t*4)%2,blink=mode!=='hurt'&&t%3.8>3.64;
+    const key=mode+pulse+blink;
+    if(!cache.has(key))cache.set(key,draw(mode,pulse,blink));
+    return cache.get(key);
+  }
+  return {sprite};
+})();
+
 // The high-altitude stages share the same two lanes. All sprites are anchored
 // at the centre of their lane, regardless of the scenery or the dog's costume.
 const HighFlight=(()=>{
   'use strict';
-  const {SKY_LEVEL,SPACE_LEVEL,COMBAT_LEVEL,FLIGHT_HEIGHT}=KorgiGame;
+  const {SKY_LEVEL,SPACE_LEVEL,COMBAT_LEVEL,SHIELD_LEVEL,ROBOT_LEVEL,ROBOT_TIME,FLIGHT_HEIGHT}=KorgiGame;
   const titles={
     [SKY_LEVEL]:'Выше облаков!',
     [SPACE_LEVEL]:'В космос!',
-    [COMBAT_LEVEL]:'Автоогонь!'
+    [COMBAT_LEVEL]:'Автоогонь!',
+    [SHIELD_LEVEL]:'Энергощит!',
+    [ROBOT_LEVEL]:'Новый друг!'
   };
   const clamp=x=>Math.min(1,Math.max(0,x));
   const ease=x=>x*x*(3-2*x);
@@ -3986,6 +4359,32 @@ const HighFlight=(()=>{
     if(level>=SPACE_LEVEL)return SpaceDog.fly(t,boost,special,level>=COMBAT_LEVEL);
     if(level>=SKY_LEVEL)return Aviation.dog(t,boost,special);
     return boost?Jetpack.dog(t,special):Corgi.pilot(0,t,special,false,true);
+  }
+
+  let shieldPortrait;
+  function portrait(level,t,boost,special) {
+    if(!boost&&level===ROBOT_LEVEL)return Robot.sprite('active',t);
+    if(!boost&&level===SHIELD_LEVEL){
+      if(!shieldPortrait)shieldPortrait=Pixels.painter(Pixels.canvas(68,54));
+      const p=shieldPortrait,ship=SpaceItems.ufo(2,t);
+      p.ctx.clearRect(0,0,68,54);
+      p.stamp(ship,34-ship.width/2,27-ship.height/2);
+      Shields.ship(p,34,27,1,t,0,false);
+      return p.ctx.canvas;
+    }
+    return dog(level,t,boost,special);
+  }
+
+  const flashes=new WeakMap();
+  function hitSprite(icon) {
+    if(!flashes.has(icon)){
+      const p=Pixels.painter(Pixels.canvas(icon.width,icon.height));
+      p.stamp(icon,0,0);
+      p.ctx.globalCompositeOperation='source-atop';
+      p.rect('#ff425a96',0,0,icon.width,icon.height);
+      flashes.set(icon,p.ctx.canvas);
+    }
+    return flashes.get(icon);
   }
 
   function build(paint,k,forest,reducedMotion,star,text) {
@@ -4030,13 +4429,68 @@ const HighFlight=(()=>{
         return;
       }else{
         icon=SpaceItems.ufo(n,phase);
-        lights(n,a.hp==null?n:a.hp,x,y-(icon.height/2+9)*k,k);
+        if(a.flash>0)icon=hitSprite(icon);
+        lights(n,a.hp==null?n:a.hp,x,y-(a.shield?31:icon.height/2+9)*k,k);
       }
-      const shake=a.flash>0&&!still?Math.sin(phase*92)*2*k:0;
+      const shake=a.flash>0&&!still?(a.flash>.073?3:a.flash>.036?-2:1)*k:0;
       stamp(icon,x-icon.width*k/2+shake,y-(offset||icon.height/2)*k,k);
+      if(a.shield)Shields.ship(paint,x,y,k,t,a.shieldFlash,still);
       if(food||pack){
         star(x+icon.width*.5*k,y-9*k,3,true);
         star(x-icon.width*.5*k,y+6*k,2,false);
+      }
+    }
+
+    // Leave the mount, grab the capsule by its cap, then pass it to the dog.
+    // The destination follows the helmet even when the player switches lanes.
+    function fetchMeal(trip,x,y,cx,cy,t) {
+      const f=clamp(trip.elapsed/trip.duration);
+      const phase=(start,end)=>ease(clamp((f-start)/(end-start)));
+      const mix=(a,b,u)=>a+(b-a)*u;
+      const arc=(a,b,c,u)=>mix(mix(a,b,u),mix(b,c,u),u);
+      const reach=phase(0,.39),grip=phase(.34,.48),bring=phase(.46,.81),dock=phase(.8,1);
+      const tx=x+29*k,ty=laneY(trip.item.lane);
+      const mouthX=x+32*k,mouthY=y+8*k;
+      const pickupY=ty-18*k;
+      let rx=arc(cx,cx,tx,reach),ry=arc(cy,pickupY,pickupY,reach);
+      if(f>=.46){
+        rx=arc(tx,x+72*k,mouthX+5*k,bring);
+        ry=mix(pickupY,mouthY-18*k,bring);
+      }
+      if(f>=.8){
+        rx=arc(mouthX+5*k,x+3*k,cx,dock);
+        ry=arc(mouthY-18*k,y-63*k,cy,dock);
+      }
+      const meal=SpaceItems.meal(trip.item.count||1);
+      const scale=k*(1-.44*grip)*(1-phase(.8,1));
+      const foodX=mix(rx,mouthX,dock),foodY=mix(ry+18*k,mouthY,dock);
+      const fx=f<=.46?tx:foodX,fy=f<=.46?ty:foodY;
+      if(scale>.05)stamp(meal,fx-meal.width*scale/2,fy-meal.height*scale/2,scale);
+      if(f>.36&&f<.57)star(tx+13*k,ty-7*k,Math.round(3*k),true);
+      if(f>.46&&f<.8) {
+        for(const side of [-1,1]){
+          r('#263061',rx+(side*6-1)*k,ry+5*k,3*k,6*k);
+          r('#d4fcff',rx+side*6*k,ry+6*k,k,4*k);
+        }
+      }
+      stamp(Robot.sprite('active',t),rx-11*k,ry-10*k,k);
+    }
+
+    function robot(s,x,y,t) {
+      const bot=s.robot,still=reducedMotion.matches;
+      const mode=bot&&!s.jetpack ? (bot.hurt?'hurt':bot.charging?'charging':'active') : 'active';
+      const cx=x-41*k,cy=y-(22+(still?0:Math.sin(t*5)))*k;
+      r('#283779',cx+5*k,cy,9*k,5*k);
+      r('#88ceff',cx+6*k,cy+k,7*k,2*k);
+      if(bot&&bot.delivery&&!still)fetchMeal(bot.delivery,x,y,cx,cy,t);
+      else stamp(Robot.sprite(mode,still?0:t),cx-11*k,cy-10*k,k);
+      if(bot){
+        r('#111639',cx-10*k,cy-15*k,21*k,5*k);
+        const cells=s.jetpack?5:Math.ceil(bot.charge*5/ROBOT_TIME);
+        for(let i=0;i<5;i++){
+          const color=mode==='hurt'?'#ff5362':i>=cells?'#495487':mode==='charging'?'#ffbf3d':'#4cfcff';
+          r(color,cx+(i*4-9)*k,cy-14*k,3*k,3*k);
+        }
       }
     }
 
@@ -4049,12 +4503,12 @@ const HighFlight=(()=>{
       r('#fffdd6',x-2*scale,y-3*scale,5*scale,7*scale);
       r('#ffffff',x-4*scale,y-scale,9*scale,3*scale);
     }
-    function sparks(x,y,f,large,scale) {
+    function sparks(x,y,f,scale) {
       if(reducedMotion.matches||f>=1)return;
       ctx.globalAlpha=Math.min(1,(1-f)*2);
-      for(let i=0;i<(large?16:7);i++){
-        const a=i*2.4, radius=(3+f*(large?29:13))*(.6+(i%5)*.11)*scale;
-        r(i%3===0?'#fffbd4':large?'#ffc746':'#89fcff',
+      for(let i=0;i<7;i++){
+        const a=i*2.4, radius=(3+f*13)*(.6+(i%5)*.11)*scale;
+        r(i%3===0?'#fffbd4':'#89fcff',
           x+Math.sin(a)*radius,y+Math.cos(a)*radius+f*f*7*scale,2*scale,2*scale);
       }
       ctx.globalAlpha=1;
@@ -4065,16 +4519,18 @@ const HighFlight=(()=>{
         const f=clamp(bolt.life/bolt.duration),x=(s.x-15)*k;
         const y=laneY(ease(bolt.y/FLIGHT_HEIGHT))-23*k;
         const arc=(reducedMotion.matches?0:14*Math.sin(Math.PI*f))*k;
-        pulse(x+(bolt.target.x*k-x)*f,y+(laneY(bolt.lane)-y)*f-arc,k);
+        const blocked=s.boss&&s.boss.shieldTime>0&&s.boss.shieldLane===bolt.lane;
+        const inset=bolt.target.shield?29:bolt.target===s.boss&&blocked?18:0;
+        pulse(x+((bolt.target.x-inset)*k-x)*f,y+(laneY(bolt.lane)-y)*f-arc,k);
       }
       for(const b of s.bursts) {
         const x=b.x*k,y=laneY(b.lane);
-        sparks(x,y,1-b.life/(b.points ? .7 : .22),b.points>0,k);
         if(b.points) {
+          Shields.burst(paint,x,y,k,(.7-b.life)/.4,b.shattered,reducedMotion.matches);
           ctx.globalAlpha=clamp(b.life*5);
           text('+'+b.points,Math.min(w-22*k,Math.max(22*k,x)),y-(.7-b.life)*35*k,Math.round(14*k),'#ffed76','#491956');
           ctx.globalAlpha=1;
-        }
+        }else sparks(x,y,1-b.life/.22,k);
       }
     }
 
@@ -4094,7 +4550,7 @@ const HighFlight=(()=>{
     }
 
     function reveal(s,t,time,special) {
-      const level=s.level,combat=level===COMBAT_LEVEL,still=reducedMotion.matches;
+      const level=s.level,combat=level>=COMBAT_LEVEL,still=reducedMotion.matches;
       const f=still?1:ease(clamp((time-.12)/1.04));
       const z=Math.min(w/(combat?152:116),h/117);
       const old=level-1;
@@ -4122,15 +4578,22 @@ const HighFlight=(()=>{
       ctx.translate(Math.round(cx),Math.round(cy));ctx.rotate(tilt);
       stamp(hero,-(hero.width-34)*z,-hero.height*z/2,z);
       ctx.restore();
-      if(combat) {
+      if(level===ROBOT_LEVEL){
+        const target=cx+(w*.75-cx)*(1-.24*f);
+        stamp(Robot.sprite('active',still?0:t),target-16*z,cy-(12+6*f)*z,1.5*z);
+      }else if(combat) {
         const target=w*.78,beat=clamp((time-.93)/.35);
-        if(still||beat<1) {
+        const protectedShip=level===SHIELD_LEVEL;
+        if(still||beat<1||protectedShip) {
           const ufo=SpaceItems.ufo(1,t);
-          stamp(ufo,target-16*z,cy-11*z,z);
-          lights(1,1,target,cy-20*z,z);
+          stamp(ufo,target-ufo.width*z/2,cy-ufo.height*z/2,z);
+          const flash=time<1.28?0:Math.max(0,KorgiGame.SHIELD_FLASH-(time-1.28));
+          if(protectedShip)Shields.ship(paint,target,cy,z,t,flash,still);
+          lights(1,1,target,cy-(protectedShip?31:20)*z,z);
         }
-        if(!still&&beat>0&&beat<1)pulse(cx+(target-cx)*beat,cy-23*z*(1-beat)-11*z*Math.sin(beat*Math.PI),z);
-        if(!still&&time>1.28)sparks(target,cy,(time-1.28)/.56,true,z*1.45);
+        const end=target-(protectedShip?29*z:0);
+        if(!still&&beat>0&&beat<1)pulse(cx+(end-cx)*beat,cy-23*z*(1-beat)-11*z*Math.sin(beat*Math.PI),z);
+        if(!protectedShip&&!still&&time>1.28)Shields.burst(paint,target,cy,z,(time-1.28)/.48,false,still);
       }
       if(f>.47){
         for(let i=0;i<8;i++){
@@ -4141,9 +4604,9 @@ const HighFlight=(()=>{
         text(titles[level],w/2,h*.151,Math.round(11*z),'#fff188','#3a1945');
       }
     }
-    return {laneY,background,item,battle,bed,reveal};
+    return {laneY,background,item,battle,robot,bed,reveal};
   }
-  return {build,dog};
+  return {build,dog,portrait,hasIntro:level=>Boolean(titles[level])};
 })();
 
 // Only the near limb of the station fits on screen. All dimensions below are
@@ -4194,6 +4657,40 @@ const Station = (function () {
     r(steel,40,y-19,4,38);
     r(dark,41,y-16,3,33);
     r(ink,40,y-12,3,24);
+  }
+
+  // The shield and the safe route use different silhouettes as well as colours.
+  function signals(paint,lanes,b,t,still){
+    const {rect:r,poly:p}=paint;
+    const locked=lanes[b.shieldLane],open=lanes[1-b.shieldLane];
+    const warning=b.shieldWarning>0;
+    const pulse=still||Math.floor(t*6)%2===0;
+    for(const s of [-1,1]){
+      const rail=(y,bright,dim)=>{
+        p(dim,[-9,y+8*s,1,y+18*s,39,y+18*s,39,y+21*s,0,y+21*s,-9,y+12*s]);
+        r(bright,2,y+s*19-1,36,2);
+      };
+      rail(locked,warning&&pulse?'#fff487':'#feb1ff','#9229ed');
+      rail(open,'#b3ff96','#07bd8e');
+      r('#6cff9f',-8,open+s*7-3,3,6);
+      r('#ccffae',-7,open+s*7-2,1,4);
+    }
+    // Two green arrows point into the exposed tunnel.
+    for(const x of [6,16]){
+      p(x===6&&pulse?white:'#68ff8d',[x,open-6,x+5,open-6,x+11,open,
+        x+5,open+6,x,open+6,x+6,open]);
+    }
+    if(warning){
+      p(ink,[14,locked-12,26,locked,14,locked+12,2,locked]);
+      p(pulse?'#ffde53':'#ffb0fa',[14,locked-10,24,locked,14,locked+10,4,locked]);
+      r(ink,12,locked-6,4,7);r(ink,12,locked+3,4,3);
+    }else{
+      Shields.gate(paint,locked,t,b.shieldFlash,still);
+      // Padlock on the glass. Its keyhole stays legible at phone scale.
+      r(ink,8,locked-9,12,12);r(white,10,locked-8,8,9);r(ink,12,locked-6,4,5);
+      r(ink,6,locked-3,16,12);r('#ffbafe',8,locked-1,12,8);r(white,8,locked-1,12,2);
+      r(ink,12,locked+1,4,3);r(ink,13,locked+4,2,2);
+    }
   }
 
   function bridge({oval:o,rect:r},x,y,size,phase) {
@@ -4408,6 +4905,9 @@ const Station = (function () {
           r(white,1+7*i,y+sign*(12-i),4,1);
           r(b.phase===2?red:gold,31,y+sign*18,6,1);
         }
+      }
+      if(destruction==null && b.shieldLane!=null && (b.shieldTime>0||b.shieldWarning>0)){
+        signals(tool,lanes,b,t,still);
       }
       const elapsed=destruction||0;
       const impact=clamp((b.flash-elapsed)/KorgiGame.STATION_HIT_TIME);
@@ -4886,12 +5386,15 @@ const Ending = (() => {
       r('#e78254',w-11*u,y-28*u,12*u,46*u);r('#fdb765',w-11*u,y-28*u,3*u,46*u);
       o('#d97b64',w-50*u,y-8*u,44*u,20*u);o(cream,w-50*u,y-10*u,44*u,17*u);
       o(white,w-49*u,y-10*u,39*u,12*u);
-      ctx.save();ctx.translate(round(w-(w<h?15:31)*u),round(y-8*u));ctx.scale(u,u);
+      // The little companion is tucked in beside the bear in both panels.
+      const compact=w<1.3*h,bearX=w-(compact?13:31)*u,toy=compact?.84*u:u;
+      ctx.save();ctx.translate(round(bearX),round(y-8*toy));ctx.scale(toy,toy);
       for(const x of [-10,10]){o('#aa5949',x-4,-12,9,10);o(pink,x-2,-10,5,6)}
       o('#a85948',-12,-10,24,21);o('#ef9754',-11,-9,22,18);o('#ffe0a2',-6,-1,12,9);
       r(ink,-2,0,4,3);r(ink,0,2,1,3);
       for(const x of [-6,6]){o(ink,x-1,-4,3,4);r(white,x,-4,1,1)}
       ctx.restore();
+      stamp(Robot.sprite('active',0),bearX-37*toy,y-19*toy,toy);
       o('#ffaa86',bed,y,44*u,30*u);r(cream,bed+19*u,y,w,22*u);
       o('#39a9b5',bed-3*u,y,42*u,31*u);r('#2690a7',bed+15*u,y,w,31*u);
       r('#50cebe',bed+7*u,y+2*u,w,24*u);r('#8de9cc',bed+8*u,y,w,7*u);
@@ -5152,6 +5655,10 @@ const Ending = (() => {
       const k=min(w/170,h/264)*(1-.57*progress);
       const phase=t*5.7,x=path(v),gx=x+k*27,dx=x-k*33;
       for(const mid of [gx,dx])oval('#7b334c89',mid-24*k,feet-3*k,48*k,8*k);
+      // Hover along the verge and recede at the same pace as the two friends.
+      const buddy=x+(69+2*sin(t*2))*k;
+      oval('#7b334c70',buddy-8*k,feet,16*k,3*k);
+      stamp(Robot.sprite('active',t),buddy-11*k,feet-(75+3*sin(t*4))*k,k);
       const step=Math.floor(phase*4/Math.PI)%8;
       stamp(steps[step],gx-32*k,feet-(100+Math.abs(sin(phase))*2)*k,k);
       // The first rear view of the nap has both feet right under the rump.
@@ -5473,7 +5980,7 @@ const Scene = (function () {
     if(mode==='flight' && above && !arrival)return high.reveal(s,t,time,special);
     high.background(level,s.distance+fly*fly*360,t,boosted||fly>0);
     if(mode==='flight' && !above)return reveal(t,time,special);
-    if(mode==='jetpack' || (mode==='level' && [FLIGHT_LEVEL,SKY_LEVEL,SPACE_LEVEL,COMBAT_LEVEL].includes(level)))return;
+    if(mode==='jetpack' || (mode==='level' && !s.boss && (level===FLIGHT_LEVEL || HighFlight.hasIntro(level))))return;
     if(s.boss && !intro && mode!=='bite') {
       ctx.save();
       if(arrival && !reducedMotion.matches)ctx.translate(Math.round(100*k*Math.max(0,1-time)**2),0);
@@ -5551,6 +6058,8 @@ const Scene = (function () {
         boosted ? Jetpack.dog(t,special) : pilot ? Corgi.pilot(s.distance,t,special,hurt,flying) :
         s.y>0 ? Corgi.jump(s.vy,special) : Corgi.run(s.distance,special,hurt);
       drawDog(dog,x,feet+(above?(dog.height/2-26)*k:0),hurt ? effects.hurt : 0);
+      if(level>=SPACE_LEVEL&&boosted)Shields.pack(paint,x,centre,k,t,reducedMotion.matches);
+      if(level>=KorgiGame.ROBOT_LEVEL&&!over)high.robot(s,x,centre,t);
       if(level>=COMBAT_LEVEL)high.battle(s);
       if(effects.bite>0)bite(x,feet,effects.bite);
     }
@@ -5649,7 +6158,9 @@ function watchForUpdates(offline,onBuild) {
     [Game.SKY_LEVEL]: switchTip+' Облетай самолёты и лови еду на шарах!',
     [Game.SPACE_LEVEL]: 'Уворачивайся от астероидов и собирай капсулы с едой!',
     [Game.COMBAT_LEVEL]: 'Корги стреляет сам! '+switchTip+' Огоньки показывают здоровье корабля.',
-    [Game.BOSS_LEVEL]: 'Из ангара летят корабли! Меняй высоту, чтобы корги стрелял по станции. Внизу её запас прочности.'
+    [Game.SHIELD_LEVEL]: 'Фиолетовый щит отражает выстрелы! Облетай его или пробивай тараном с ранцем.',
+    [Game.ROBOT_LEVEL]: 'Я ловлю еду с другой полосы 5 секунд, потом 5 секунд заряжаюсь. Береги меня от ударов!',
+    [Game.BOSS_LEVEL]: 'Станция закрывает один ангар щитом. Лети к зелёным стрелкам, чтобы попасть в другой!'
   };
   const storageKey='korgi.top3.v1';
   const formatSeconds=value=>String(value).replace('.',',');
@@ -5771,8 +6282,8 @@ function watchForUpdates(offline,onBuild) {
   function hud() {
     const pilot=state.level>=Game.FLIGHT_LEVEL;
     $('hud').classList.toggle('pilot',pilot);
-    const label=state.boss?flightTips[Game.BOSS_LEVEL]:state.level>=Game.COMBAT_LEVEL?flightTips[Game.COMBAT_LEVEL]:
-      state.level>=Game.SKY_LEVEL?switchTip:pilot?flightTip:jumpLabel;
+    const label=flightTips[state.level]||(state.level>=Game.COMBAT_LEVEL?flightTips[Game.COMBAT_LEVEL]:
+      state.level>=Game.SKY_LEVEL?switchTip:pilot?flightTip:jumpLabel);
     world.setAttribute('aria-label',label);
     hidden('meal',Boolean(state.boss));
     bar('food',state.food,state.max);
@@ -5919,7 +6430,7 @@ function watchForUpdates(offline,onBuild) {
     else story(page+1);
   });
   function action() {
-    Sound.unlock((mode==='level'||mode==='paused') && Boolean(state.boss));
+    Sound.unlock((mode==='level'||mode==='paused'||mode==='jetpack') && state.level>=Game.COMBAT_LEVEL);
     Sound.play('click');
     if(mode==='records')screens('menu');
     else if(mode==='results') {
@@ -5940,7 +6451,7 @@ function watchForUpdates(offline,onBuild) {
   }
   function jump() {
     if(mode!=='running')return;
-    Sound.unlock(Boolean(state.boss));
+    Sound.unlock(state.level>=Game.COMBAT_LEVEL);
     if(Game.jump(state)) {
       jumped=true;
       hidden('hint',true);
@@ -5970,7 +6481,7 @@ function watchForUpdates(offline,onBuild) {
   $('records').addEventListener('click',()=>dialog('records'));
   function setSound(on) {
     enabled=on;
-    Sound.setEnabled(enabled,mode==='running' && Boolean(state.boss));
+    Sound.setEnabled(enabled,mode==='running' && state.level>=Game.COMBAT_LEVEL);
     icon($('audio').firstElementChild,enabled?'speaker':'mute');
     $('audio').setAttribute('aria-label',enabled?'Выключить звук':'Включить звук');
   }
@@ -6001,11 +6512,10 @@ function watchForUpdates(offline,onBuild) {
     last=0;
   });
   function handle(event) {
-    if(event==='shot'||event==='kill'||event==='stationHit'||event==='breach'||event==='critical') {
+    if(event==='shot'||event==='kill'||event==='strike'||event==='block'||event==='stationHit'||event==='breach'||event==='critical') {
       Sound.play(event);
       return;
     }
-    if(event==='strike')return;
     if(event==='treat'||event==='poop') {
       const good=event==='treat';
       Sound.play(good?'treat':'hit');
@@ -6069,7 +6579,7 @@ function watchForUpdates(offline,onBuild) {
     else {
       Scene.track(state,clock,mode,age,special,effects);
       if(mode==='jetpack' || (mode==='level' && flightTips[state.level])) {
-        const dog=HighFlight.dog(state.level,clock,mode==='jetpack',special);
+        const dog=HighFlight.portrait(state.level,clock,mode==='jetpack',special);
         const hero=$('flight-hero'), ctx=hero.getContext('2d');
         if(hero.width!==dog.width || hero.height!==dog.height) {
           hero.width=dog.width;
