@@ -636,7 +636,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i><span id="play-label">Играть</span></button>
     </form>
-    <small id="version" data-build="22-6181694dc09bc307">Версия 1.0.22</small>
+    <small id="version" data-build="23-18f4c70f28211814">Версия 1.0.23</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div id="meal" class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -733,7 +733,8 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   const COMBAT_GAP = 1.10;
   const SHIELD_LEVEL = 27;
   const ROBOT_LEVEL = 28;
-  const ROBOT_TIME = 5;
+  const ROBOT_CAPACITY = 5;
+  const ROBOT_RECHARGE = 10;
   const FETCH_TIME = .68;
   const BOSS_LEVEL = 30;
   const BOSS_HP = 90;
@@ -897,39 +898,40 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
   }
 
   function newRobot() {
-    return { charge: ROBOT_TIME, charging: false, hurt: 0, delivery: null };
+    return { charge: ROBOT_CAPACITY, rechargeLeft: 0, hurt: 0, delivery: null };
   }
 
-  function recharge(bot, seconds) {
-    if (!bot.charging) return;
-    bot.charge += seconds;
-    if (bot.charge >= ROBOT_TIME - 1e-9) {
-      bot.charge = ROBOT_TIME;
-      bot.charging = false;
+  function startRecharge(bot) {
+    bot.charge = 0;
+    bot.rechargeLeft = ROBOT_RECHARGE;
+  }
+
+  function recharge(bot, seconds, events) {
+    if (!bot.rechargeLeft) return;
+    bot.rechargeLeft -= seconds;
+    if (bot.rechargeLeft <= 1e-9) {
+      bot.rechargeLeft = 0;
+      bot.charge = ROBOT_CAPACITY;
+      events.push('robotReady');
     }
   }
 
   function tickRobot(state, dt, events) {
     const bot = state.robot;
     bot.hurt = Math.max(0, bot.hurt - dt);
-    // Finish a trip even if the robot starts recharging while in flight.
-    // Award the meal, sound and level together when it reaches the dog.
+    if (!state.jetpack) recharge(bot, dt, events);
     const trip = bot.delivery;
     if (trip) {
       trip.elapsed += dt;
       if (trip.elapsed >= trip.duration - 1e-9) {
         bot.delivery = null;
+        // One cell per delivered capsule, regardless of the meal inside.
+        // A trip launched on jetpack power stays free until it lands.
+        if (!trip.powered && bot.charge > 0) {
+          bot.charge--;
+          if (!bot.charge) startRecharge(bot);
+        }
         contact(state, trip.item, events);
-        if (state.status !== 'running') return;
-      }
-    }
-    if (state.jetpack > 0) return; // The pack powers the robot directly.
-    if (bot.charging) recharge(bot, dt);
-    else {
-      bot.charge -= dt;
-      if (bot.charge <= 1e-9) {
-        bot.charge = 0;
-        bot.charging = true;
       }
     }
   }
@@ -1181,13 +1183,13 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       if (item.hit || item.passed || item.x > nose + 1e-9) continue;
       item.passed = true;
       if ((item.lane || 0) !== lane) {
-        if (bot && item.shield) recharge(bot, 2);
-        if (!bot || item.type !== 'treat' || (bot.charging && !state.jetpack)) continue;
+        if (bot && item.shield) recharge(bot, 2, events);
+        if (!bot || bot.delivery || item.type !== 'treat' || (!bot.charge && !state.jetpack)) continue;
         // Reserve the capsule once, independent of lane changes or rotation.
         // Even at x3 the robot must be back before the next possible slot.
         item.hit = true;
         const duration = state.jetpack ? Math.min(FETCH_TIME, (COMBAT_GAP - .08) / state.jetpackMultiplier) : FETCH_TIME;
-        bot.delivery = { item, elapsed: 0, duration };
+        bot.delivery = { item, elapsed: 0, duration, powered: state.jetpack > 0 };
         continue;
       }
       contact(state, item, events);
@@ -1239,8 +1241,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       state.hp = Math.max(0, state.hp - count);
       if (item.shield) state.missedShield = true;
       if (state.robot) {
-        state.robot.charge = 0;
-        state.robot.charging = true;
+        startRecharge(state.robot);
         state.robot.hurt = .7;
       }
       // Lose 10% of the speed gained above the starting pace per point of damage.
@@ -1381,7 +1382,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
 
   const api = { create, resize, jump, step, resume, isSpecial, rank, PILE_SPACING, START_SPEED, SPEED_CEILING,
     FLIGHT_LEVEL, FLIGHT_HEIGHT, JETPACK_LEVEL, JETPACK_DURATION, JETPACK_GAIN, jetpackDuration,
-    SKY_LEVEL, SPACE_LEVEL, COMBAT_LEVEL, SHIELD_LEVEL, ROBOT_LEVEL, ROBOT_TIME,
+    SKY_LEVEL, SPACE_LEVEL, COMBAT_LEVEL, SHIELD_LEVEL, ROBOT_LEVEL, ROBOT_CAPACITY, ROBOT_RECHARGE,
     BOSS_LEVEL, STATION_HIT_TIME, SHIELD_FLASH, jetpackMultiplier, shotInterval };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.KorgiGame = api;
@@ -1530,6 +1531,22 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     });
   }
 
+  // Two little syllables, E5 and C6. Scoop into each note, then let the
+  // longer one dip like a cheerful robot answering the dog.
+  function robotReady() {
+    let phase = 0;
+    return clip(.4, .13, t => {
+      const high = t >= .13;
+      const age = high ? t - .13 : t;
+      const u = age / (high ? .27 : .11);
+      if (u >= 1) return 0;
+      const pitch = (high ? 1046.5 : 659.25) * (1 - .25 * Math.exp(-age * 80));
+      phase += tau * (pitch - (high ? 210 * u * u : 0)) / rate;
+      const envelope = Math.min(1, age / .008) * (1 - u * u) ** 2;
+      return envelope * (Math.sin(phase) + .22 * Math.sin(2 * phase) + .1 * Math.sin(3 * phase));
+    });
+  }
+
   // A small puff of debris followed by the familiar two-note reward.
   function kill() {
     const rumble = formant(260), crackle = formant(950);
@@ -1609,7 +1626,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     stationHit: () => knock(1, .11),
     breach: () => rupture(false),
     critical: () => rupture(true),
-    lick, flight, exhaust, block, kill, collapse, victory
+    lick, flight, exhaust, block, robotReady, kill, collapse, victory
   };
 
   function disconnect(source) {
@@ -1768,7 +1785,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
     // players without cutting off shots, the jetpack or station phase cues.
     const shared = {
       breach: 'jump', critical: 'jump', collapse: 'jump', victory: 'jump',
-      stationHit: 'lick', strike: 'flight', block: 'over'
+      stationHit: 'lick', strike: 'flight', block: 'over', robotReady: 'level'
     };
     const rapid = new Set(['shot', 'stationHit', 'strike', 'block']);
     const urls = Object.create(null);
@@ -4345,7 +4362,7 @@ const Robot=(()=>{
 // at the centre of their lane, regardless of the scenery or the dog's costume.
 const HighFlight=(()=>{
   'use strict';
-  const {SKY_LEVEL,SPACE_LEVEL,COMBAT_LEVEL,SHIELD_LEVEL,ROBOT_LEVEL,ROBOT_TIME,FLIGHT_HEIGHT}=KorgiGame;
+  const {SKY_LEVEL,SPACE_LEVEL,COMBAT_LEVEL,SHIELD_LEVEL,ROBOT_LEVEL,ROBOT_CAPACITY,ROBOT_RECHARGE,FLIGHT_HEIGHT}=KorgiGame;
   const titles={
     [SKY_LEVEL]:'Выше облаков!',
     [SPACE_LEVEL]:'В космос!',
@@ -4478,7 +4495,7 @@ const HighFlight=(()=>{
 
     function robot(s,x,y,t) {
       const bot=s.robot,still=reducedMotion.matches;
-      const mode=bot&&!s.jetpack ? (bot.hurt?'hurt':bot.charging?'charging':'active') : 'active';
+      const mode=bot&&!s.jetpack ? (bot.hurt?'hurt':bot.rechargeLeft?'charging':'active') : 'active';
       const cx=x-41*k,cy=y-(22+(still?0:Math.sin(t*5)))*k;
       r('#283779',cx+5*k,cy,9*k,5*k);
       r('#88ceff',cx+6*k,cy+k,7*k,2*k);
@@ -4486,8 +4503,8 @@ const HighFlight=(()=>{
       else stamp(Robot.sprite(mode,still?0:t),cx-11*k,cy-10*k,k);
       if(bot){
         r('#111639',cx-10*k,cy-15*k,21*k,5*k);
-        const cells=s.jetpack?5:Math.ceil(bot.charge*5/ROBOT_TIME);
-        for(let i=0;i<5;i++){
+        const cells=s.jetpack?ROBOT_CAPACITY:bot.charge||Math.floor((1-bot.rechargeLeft/ROBOT_RECHARGE)*ROBOT_CAPACITY+1e-9);
+        for(let i=0;i<ROBOT_CAPACITY;i++){
           const color=mode==='hurt'?'#ff5362':i>=cells?'#495487':mode==='charging'?'#ffbf3d':'#4cfcff';
           r(color,cx+(i*4-9)*k,cy-14*k,3*k,3*k);
         }
@@ -6159,7 +6176,7 @@ function watchForUpdates(offline,onBuild) {
     [Game.SPACE_LEVEL]: 'Уворачивайся от астероидов и собирай капсулы с едой!',
     [Game.COMBAT_LEVEL]: 'Корги стреляет сам! '+switchTip+' Огоньки показывают здоровье корабля.',
     [Game.SHIELD_LEVEL]: 'Фиолетовый щит отражает выстрелы! Облетай его или пробивай тараном с ранцем.',
-    [Game.ROBOT_LEVEL]: 'Я ловлю еду с другой полосы 5 секунд, потом 5 секунд заряжаюсь. Береги меня от ударов!',
+    [Game.ROBOT_LEVEL]: 'Принесу тебе '+Game.ROBOT_CAPACITY+' вкусняшек с другой полосы! Потом заряжусь за '+Game.ROBOT_RECHARGE+' секунд. Береги меня от ударов!',
     [Game.BOSS_LEVEL]: 'Станция закрывает один ангар щитом. Лети к зелёным стрелкам, чтобы попасть в другой!'
   };
   const storageKey='korgi.top3.v1';
@@ -6512,7 +6529,7 @@ function watchForUpdates(offline,onBuild) {
     last=0;
   });
   function handle(event) {
-    if(event==='shot'||event==='kill'||event==='strike'||event==='block'||event==='stationHit'||event==='breach'||event==='critical') {
+    if(event==='robotReady'||event==='shot'||event==='kill'||event==='strike'||event==='block'||event==='stationHit'||event==='breach'||event==='critical') {
       Sound.play(event);
       return;
     }
