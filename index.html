@@ -636,7 +636,7 @@ h2 { font-size: 1.06em; margin: .5em auto .2em; color: #9c4a24 }
       </label>
       <button id="play" class="pixel green" type="submit"><i data-icon="play"></i><span id="play-label">Играть</span></button>
     </form>
-    <small id="version" data-build="23-18f4c70f28211814">Версия 1.0.23</small>
+    <small id="version" data-build="24-c3331dbdce14af8b">Версия 1.0.24</small>
     <button id="records" aria-label="Рекорды" class="pixel wood corner"><i data-icon="trophy"></i></button>
     <section id="hud" hidden aria-label="Показатели корги">
       <div id="meal" class="stat"><i data-icon="bowl"></i><div class="track" role="meter" aria-label="Сытость" id="food"></div></div>
@@ -4502,12 +4502,15 @@ const HighFlight=(()=>{
       if(bot&&bot.delivery&&!still)fetchMeal(bot.delivery,x,y,cx,cy,t);
       else stamp(Robot.sprite(mode,still?0:t),cx-11*k,cy-10*k,k);
       if(bot){
-        r('#111639',cx-10*k,cy-15*k,21*k,5*k);
-        const cells=s.jetpack?ROBOT_CAPACITY:bot.charge||Math.floor((1-bot.rechargeLeft/ROBOT_RECHARGE)*ROBOT_CAPACITY+1e-9);
-        for(let i=0;i<ROBOT_CAPACITY;i++){
-          const color=mode==='hurt'?'#ff5362':i>=cells?'#495487':mode==='charging'?'#ffbf3d':'#4cfcff';
-          r(color,cx+(i*4-9)*k,cy-14*k,3*k,3*k);
-        }
+        // Snap once so each delivery always removes the same number of pixels.
+        const unit=Math.round(4*k),width=ROBOT_CAPACITY*unit,height=Math.round(3*k);
+        const left=Math.round(cx-width/2),top=Math.round(cy-14*k);
+        const fill=s.jetpack||mode==='hurt'?width:mode==='charging'?
+          Math.floor(width*(1-bot.rechargeLeft/ROBOT_RECHARGE)):bot.charge*unit;
+        const color=mode==='hurt'?'#ff5362':mode==='charging'?'#ffbf3d':'#4cfcff';
+        r('#111639',left-1,top-1,width+2,height+2);
+        r('#495487',left,top,width,height);
+        r(color,left,top,fill,height);
       }
     }
 
